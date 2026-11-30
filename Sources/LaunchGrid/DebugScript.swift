@@ -139,7 +139,6 @@ enum DebugScript {
                 case "hotkeyclear":
                     // Hides why the shortcut isn't registered, e.g. a scratch copy beside the installed one.
                     state.hotkeyProblem = nil
-                case "appearance": NSApp.appearance = arg.isEmpty ? nil : NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
                 case "shoot":
                     // Asks whoever reads stdout to screenshot the window titled like the first part, as
                     // `screencapture -l` does with permission we lack, and waits for the file:
