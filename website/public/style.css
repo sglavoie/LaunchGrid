@@ -191,7 +191,7 @@ p { margin: 0 0 1em; }
 .features { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .features h3 { margin-bottom: 4px; }
 .features p { margin: 0; color: var(--muted); }
-.moments { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.moments { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
 .moments li { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
 .moments h3 { margin: 14px 0 6px; }
 .moments p { margin: 0; color: var(--muted); }

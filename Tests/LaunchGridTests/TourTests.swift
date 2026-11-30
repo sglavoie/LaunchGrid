@@ -14,8 +14,10 @@ import Testing
         let state = makeState(["Alpha"])
         state.isShown = true
         state.startTour()
-        #expect(state.tourStep == .answer)
+        #expect(state.tourStep == .fly)
         #expect(state.prefs.firstsSeen.contains(AppState.tourSeen))
+        state.advanceTour()
+        #expect(state.tourStep == .answer)
         await waitFor { state.query == AppState.tourExample }
         #expect(state.query == AppState.tourExample)
         #expect(state.searchAnswer != nil)
@@ -32,6 +34,12 @@ import Testing
         let state = makeState(["Alpha"])
         state.isShown = true
         state.startTour()
+        #expect(state.tourStep == .fly)
+        // An app opened from the grid flying into its window finishes the first step.
+        state.tourDid(.copiedAnswer)
+        state.tourDid(.flew)
+        await waitFor { state.tourStep == .answer }
+        #expect(state.tourStep == .answer)
         state.advanceTour()
         #expect(state.tourStep == .sort)
         state.tourDid(.sorted)
@@ -50,6 +58,7 @@ import Testing
         let state = makeState(["Alpha"])
         state.isShown = true
         state.startTour()
+        state.advanceTour()
         state.query = AppState.tourExample
         state.endTour()
         #expect(state.tourStep == nil)

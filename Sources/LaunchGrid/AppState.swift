@@ -163,6 +163,9 @@ final class AppState {
     var launchingID: UUID?
     /// The opened app's icon on its way to its window (`LaunchFlight`), when it has one in view.
     var launchFlight: LaunchFlight?
+    /// Hiding for a flight: the grid fades inside the window while the flying icon stays, and
+    /// the window itself goes once it has landed (`AppDelegate`'s `onHideForLaunch`).
+    var flightFading = false
     /// The last item opened with the grid staying up, and a count that bumps on each open, so
     /// its tile pulses every time.
     var launchPulse: (id: UUID, count: Int) = (UUID(), 0)
@@ -302,6 +305,12 @@ final class AppState {
     /// The background's own colour, which the glass over the grid takes on
     /// (`Preferences.tintFromBackground`); nil for a grey one, or until it has been read.
     var backgroundTint: IconProvider.Tint?
+    /// The Dock's badge on each app, by the app's path, while the grid is up and
+    /// `Preferences.showDockBadges` is on (`DockBadges`).
+    var dockBadges: [String: String] = [:]
+    /// The recent documents shown under the search results, for ⌥⌘1–3: the app's path and
+    /// the documents (`RecentStrip`).
+    var shownRecents: (appPath: String, urls: [URL])?
     /// Why the global shortcut could not be registered, shown in Settings.
     var hotkeyProblem: String?
     /// The Settings window's tab, by its label.
@@ -2442,6 +2451,7 @@ final class AppState {
 
     func didShow() {
         refreshSuggestions()
+        flightFading = false
         isShown = true
         showCount &+= 1
         tourDidShow()

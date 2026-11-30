@@ -145,6 +145,11 @@ final class Preferences {
     var searchSettingsPanes: Bool { didSet { d.set(searchSettingsPanes, forKey: "searchSettingsPanes") } }
     /// A row of the apps opened most around this time of day, above the first page.
     var showSuggestions: Bool { didSet { d.set(showSuggestions, forKey: "showSuggestions") } }
+    /// The documents an app opened lately, under it in search and in its menu (`RecentDocuments`).
+    var showRecentDocuments: Bool { didSet { d.set(showRecentDocuments, forKey: "showRecentDocuments") } }
+    /// The counts apps show on their Dock icons, on their tiles too (`DockBadges`); asks for
+    /// Accessibility, so off until turned on.
+    var showDockBadges: Bool { didSet { d.set(showDockBadges, forKey: "showDockBadges") } }
     var folderPlacement: FolderPlacement { didSet { d.set(folderPlacement.rawValue, forKey: "folderPlacement") } }
     var extraFolders: [String] { didSet { d.set(extraFolders, forKey: "extraFolders") } }
     /// The paths of the apps the latest scan found, so the first scan after a launch knows which
@@ -180,6 +185,8 @@ final class Preferences {
             "showLabels": true,
             "searchSettingsPanes": true,
             "showSuggestions": true,
+            "showRecentDocuments": true,
+            "showDockBadges": false,
             "showRunningIndicator": true,
             "reduceMotion": false,
             "playSounds": false,
@@ -221,6 +228,8 @@ final class Preferences {
         usage = Usage(propertyList: d.dictionary(forKey: "usage"), hours: d.dictionary(forKey: "usageHours"))
         searchSettingsPanes = d.bool(forKey: "searchSettingsPanes")
         showSuggestions = d.bool(forKey: "showSuggestions")
+        showRecentDocuments = d.bool(forKey: "showRecentDocuments")
+        showDockBadges = d.bool(forKey: "showDockBadges")
         folderPlacement = FolderPlacement(rawValue: d.string(forKey: "folderPlacement") ?? "") ?? .first
         extraFolders = d.stringArray(forKey: "extraFolders") ?? []
         scannedPaths = d.stringArray(forKey: "scannedPaths") ?? []

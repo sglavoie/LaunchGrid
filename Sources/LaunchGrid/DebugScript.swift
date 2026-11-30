@@ -60,6 +60,28 @@ enum DebugScript {
                     print("mark: \(arg) \(String(format: "%.3f", Date().timeIntervalSince1970))")
                     fflush(stdout)
                 case "show": overlay.show()
+                case "appearance":
+                    // "appearance:dark|light|system": the app's appearance, as the system's would set it.
+                    NSApp.appearance = arg == "dark" ? NSAppearance(named: .darkAqua) : arg == "light" ? NSAppearance(named: .aqua) : nil
+                case "badges":
+                    // "badges:/path/A.app=3|/path/B.app=•": stands in for the Dock's badges and
+                    // turns them on, as if Accessibility were allowed.
+                    var map: [String: String] = [:]
+                    for pair in arg.split(separator: "|") {
+                        let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                        if kv.count == 2 { map[AppState.badgeKey(kv[0])] = kv[1] }
+                    }
+                    DockBadges.debugBadges = map
+                    state.prefs.showDockBadges = true
+                case "recents":
+                    // Prints the recent documents of the first search result's app.
+                    if let app = state.searchResults.first?.item.app {
+                        print("recents: \(state.recentDocuments(of: app).map(\.lastPathComponent)) shown=\(state.shownRecents?.urls.map(\.lastPathComponent) ?? [])")
+                    }
+                case "activate":
+                    // Makes LaunchGrid the active app, as the shortcut does, so the pointer's
+                    // hover reaches the tiles while a script's Terminal was in front.
+                    NSApp.activate(ignoringOtherApps: true)
                 case "hide": overlay.hide()
                 case "page": state.goToPage(Int(arg) ?? 0)
                 case "search": state.query = arg
@@ -907,6 +929,16 @@ enum DebugScript {
                     NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
                 case "pages": print("pages(\(state.currentPage)):", state.grid.pages.map { $0.items.prefix(5).map(\.title) + ["#\($0.items.count)"] }); fflush(stdout)
                 case "wait": try? await Task.sleep(for: .seconds(Double(arg) ?? 1))
+                case "axrequest":
+                    // "axrequest:secs": turns the Dock's badges on, as the Settings toggle does (which
+                    // asks macOS for Accessibility), then waits up to secs for it to be allowed.
+                    state.prefs.showDockBadges = true
+                    if !DockBadges.permitted { DockBadges.requestAccess() }
+                    let end = Date().addingTimeInterval(Double(arg) ?? 120)
+                    while !DockBadges.permitted && Date() < end { try? await Task.sleep(for: .milliseconds(500)) }
+                    print("axrequest: permitted=\(DockBadges.permitted)"); fflush(stdout)
+                case "badgestate":
+                    print("badgestate: \(state.dockBadges)"); fflush(stdout)
                 case "snap": snapshot(name: arg.isEmpty ? "snap" : arg, dir: dir)
                 case "dump": print(String(data: (try? GridStore.encode(state.grid)) ?? Data(), encoding: .utf8) ?? "")
                 case "titleedit":

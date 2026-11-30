@@ -376,7 +376,8 @@ final class OverlayController: NSObject, NSWindowDelegate {
     /// - Parameter saving: false when the caller has just saved (quitting), so a failure
     ///   isn't reported twice.
     /// - Parameter duration: the fade; longer when an item opens, so its zoom is seen.
-    func hide(deactivate: Bool = true, saving: Bool = true, duration: TimeInterval = 0.12) {
+    /// `after`: how long the window stays up before its fade starts (a flight still landing).
+    func hide(deactivate: Bool = true, saving: Bool = true, duration: TimeInterval = 0.12, after delay: TimeInterval = 0) {
         guard let panel, panel.isVisible else { return }
         if isQuickLooking { QLPreviewPanel.shared().orderOut(nil) }
         // Already fading out: that hide's save and completion stand, or the first save's
@@ -409,30 +410,39 @@ final class OverlayController: NSObject, NSWindowDelegate {
         visibilityGeneration += 1
         let generation = visibilityGeneration
         let duration = Motion.fade(duration)
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = duration
-            if duration > 0.12 { ctx.timingFunction = CAMediaTimingFunction(name: .easeIn) }
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.visibilityGeneration == generation, !self.state.isShown else { return }
-                panel.orderOut(nil)
-                PointerDrift.shared.stop()
-                self.state.didHide()
-                progress.gone = true
-                if progress.saved == false { self.state.reportLastSaveFailure() }
-                if progress.saved == true { self.state.reportLastBackupFailure() }
-                // Hand focus back to the previous app unless another of our windows is up, or
-                // to the last app opened behind the grid while it stayed up.
-                let others = self.otherWindowsShown
-                if progress.deactivate, !others, let app = self.launchedBehind {
-                    Launcher.bringForward(app)
-                } else if progress.deactivate && NSApp.isActive && !others {
-                    NSApp.hide(nil)
+        let fade = { [weak self] in
+            guard let self, self.visibilityGeneration == generation, !self.state.isShown else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = duration
+                if duration > 0.12 { ctx.timingFunction = CAMediaTimingFunction(name: .easeIn) }
+                panel.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.visibilityGeneration == generation, !self.state.isShown else { return }
+                    panel.orderOut(nil)
+                    PointerDrift.shared.stop()
+                    self.state.didHide()
+                    progress.gone = true
+                    if progress.saved == false { self.state.reportLastSaveFailure() }
+                    if progress.saved == true { self.state.reportLastBackupFailure() }
+                    // Hand focus back to the previous app unless another of our windows is up, or
+                    // to the last app opened behind the grid while it stayed up.
+                    let others = self.otherWindowsShown
+                    if progress.deactivate, !others, let app = self.launchedBehind {
+                        Launcher.bringForward(app)
+                    } else if progress.deactivate && NSApp.isActive && !others {
+                        NSApp.hide(nil)
+                    }
+                    self.launchedBehind = nil
                 }
-                self.launchedBehind = nil
-            }
-        })
+            })
+        }
+        if delay > 0 {
+            // A rapid show in between cancels it (`visibilityGeneration`).
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { fade() } }
+        } else {
+            fade()
+        }
     }
 
     /// Makes the panel and lays its views out once, out of sight, soon after launch: the first
@@ -894,7 +904,13 @@ final class OverlayController: NSObject, NSWindowDelegate {
                     insertIntoSearch(TextLine.singleLine(s))
                 }
             case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-                if !state.query.isEmpty {
+                if mods.contains(.option) {
+                    // ⌥⌘1–3: a recent document shown under the results, opened with its app.
+                    if let shown = state.shownRecents, let url = shown.urls[safe: Int(key)! - 1],
+                       let app = state.searchResults.lazy.compactMap(\.item.app).first(where: { $0.path == shown.appPath }) {
+                        state.openRecent(url, with: app)
+                    }
+                } else if !state.query.isEmpty {
                     // In search, the result with that number (as ⌘ held shows them).
                     if let match = state.searchResults[safe: Int(key)! - 1] { state.activateResult(match) }
                 } else {

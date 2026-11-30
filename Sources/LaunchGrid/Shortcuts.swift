@@ -125,6 +125,13 @@ struct KeyShortcut: Identifiable, Equatable {
             KeyShortcut(id: "cancelDrag", keys: "esc", label: "Cancel the drag", section: .drag, short: "Cancel drag"),
             KeyShortcut(id: "dragOut", keys: "⌥-drag", label: "Drag a tile off the grid, onto the Dock, a Finder window or another app", section: .drag),
         ]
+        #if !APP_STORE
+        // After the search's own keys: the recent documents under an app's result.
+        if let i = list.lastIndex(where: { $0.section == .search }) {
+            list.insert(KeyShortcut(id: "openRecent", keys: "⌥⌘1–3", label: "Open a recent document shown under the results", section: .search),
+                        at: i + 1)
+        }
+        #endif
         return list
     }
 

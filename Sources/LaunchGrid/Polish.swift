@@ -76,10 +76,29 @@ struct TileMotion: ViewModifier {
     /// Held down on this tile: set as the button goes down over it, kept until it's let go
     /// (the pointer's hover can end as the press begins).
     @State private var pressed = false
+    /// Where the pointer is over the tile, from -1 to 1 across and down: the icon leans toward
+    /// it and catches the light there (`IconTilt`).
+    @State private var pointer: CGPoint = .zero
+    @State private var size: CGSize = .zero
 
     func body(content: Content) -> some View {
         let lift = enabled && !reduceMotion
-        content
+        // As rounded as the keyboard focus around a tile this size, so the two look alike.
+        let cornerRadius = max(cornerRadius, size == .zero ? 0 : FocusHalo.cornerRadius(for: size) - 2)
+        return content
+            .environment(\.tileTilt, lift && hovered && !pressed ? pointer : .zero)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                guard lift, size.width > 0, size.height > 0 else { return }
+                if case .active(let p) = phase {
+                    let next = CGPoint(x: max(-1, min(1, p.x / size.width * 2 - 1)),
+                                       y: max(-1, min(1, p.y / size.height * 2 - 1)))
+                    // Small moves aren't worth drawing the tile again for.
+                    if abs(next.x - pointer.x) + abs(next.y - pointer.y) > 0.04 { pointer = next }
+                } else {
+                    pointer = .zero
+                }
+            }
             .background {
                 if enabled && hovered && !pressed {
                     if let tint {

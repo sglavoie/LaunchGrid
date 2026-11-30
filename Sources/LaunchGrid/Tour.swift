@@ -2,18 +2,20 @@ import AppKit
 import SwiftUI
 import LaunchGridCore
 
-// The first-run tour: a card over the grid that has you do the three things worth trying first,
-// for real, one at a time. Search works out "5 km in mi" as it types itself and Return copies
-// it; the grid sorts itself by colour and ⌘Z puts it back; holding ⌘ shows what works now.
+// The first-run tour: a card over the grid that has you do the things worth trying first, for
+// real, one at a time. An app that's already running opens with its icon flying into its
+// window; search works out "5 km in mi" as it types itself and Return copies it; the grid
+// sorts itself by colour and ⌘Z puts it back; holding ⌘ shows what works now.
 // It starts once, the first time the grid shows after the first layout is made, and comes back
 // from the ⋯ menu (Show Me Around). Each step moves on when it's done, or with Next.
 
 /// A step of the tour, in order.
 enum TourStep: Int, CaseIterable {
-    case answer, sort, undo, command
+    case fly, answer, sort, undo, command
 
     var title: String {
         switch self {
+        case .fly: String(localized: "Open what’s already running")
         case .answer: String(localized: "Search works things out")
         case .sort: String(localized: "Sort everything by colour")
         case .undo: String(localized: "Changed your mind?")
@@ -24,7 +26,7 @@ enum TourStep: Int, CaseIterable {
 
 /// What was just done, which can finish a step.
 enum TourEvent {
-    case copiedAnswer, sorted, undid, releasedCommand
+    case flew, copiedAnswer, sorted, undid, releasedCommand
 }
 
 extension AppState {
@@ -48,7 +50,7 @@ extension AppState {
         if openFolderID != nil { closeFolder() }
         editing = false
         showingShortcuts = false
-        goTo(.answer)
+        goTo(.fly)
     }
 
     /// Ends the tour (Skip, Done, or after its last step).
@@ -83,7 +85,7 @@ extension AppState {
     func tourDid(_ event: TourEvent) {
         guard let step = tourStep else { return }
         let finishes = switch (step, event) {
-        case (.answer, .copiedAnswer), (.sort, .sorted), (.undo, .undid), (.command, .releasedCommand): true
+        case (.fly, .flew), (.answer, .copiedAnswer), (.sort, .sorted), (.undo, .undid), (.command, .releasedCommand): true
         default: false
         }
         guard finishes else { return }
@@ -126,6 +128,16 @@ extension AppState {
         }
     }
 
+    /// For the first step: an app on the page shown that's running with a window open, which
+    /// opening from the grid sends its icon flying into. nil when there's none.
+    var tourFlightApp: AppRef? {
+        currentItems.lazy.compactMap(\.app).first { app in
+            guard let running = WindowFinder.running(app), !running.isHidden,
+                  running.bundleIdentifier != Bundle.main.bundleIdentifier else { return false }
+            return WindowFinder.frontWindow(of: running.processIdentifier) != nil
+        }
+    }
+
     /// How to open the grid, as the shortcut set in Settings.
     var hotkeyText: String {
         KeyCombo.describe(keyCode: prefs.hotkeyKeyCode, modifiers: prefs.hotkeyModifiers)
@@ -137,6 +149,8 @@ struct TourCard: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorSchemeContrast) private var contrast
     let step: TourStep
+    /// The running app the first step offers to open, found as the card shows.
+    @State private var flightApp: AppRef?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -163,7 +177,7 @@ struct TourCard: View {
                 Spacer()
                 actionButton
                 Button(step == .command ? String(localized: "Done") : String(localized: "Next")) { state.advanceTour() }
-                    .buttonStyle(PillButtonStyle(prominent: step != .sort))
+                    .buttonStyle(PillButtonStyle(prominent: step != .sort && !(step == .fly && flightApp != nil)))
             }
             .font(.callout.weight(.medium))
         }
@@ -174,12 +188,15 @@ struct TourCard: View {
         .background(.black.opacity(contrast == .increased ? 0.6 : 0.38), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .glassSurface(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        .onAppear { if step == .fly { flightApp = state.tourFlightApp } }
+        .onChange(of: step) { _, step in flightApp = step == .fly ? state.tourFlightApp : nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tour, step \(step.rawValue + 1) of \(TourStep.allCases.count)"))
     }
 
     private var symbol: String {
         switch step {
+        case .fly: "macwindow.on.rectangle"
         case .answer: "equal.circle"
         case .sort: "paintpalette"
         case .undo: "arrow.uturn.backward.circle"
@@ -189,6 +206,12 @@ struct TourCard: View {
 
     @ViewBuilder private var message: some View {
         switch step {
+        case .fly:
+            if let app = flightApp {
+                Text("\(Text(verbatim: app.title).bold()) is already open. Open it from here and its icon flies straight into its window, so you see where it went.")
+            } else {
+                Text("Open an app that’s already running and its icon flies straight into its window, so you always see where it went.")
+            }
         case .answer:
             Text("Sums, conversions and times elsewhere are worked out as you type. Press \(Text(verbatim: "↩").bold()) to copy the answer, then try your own: 12*7, 3pm in Tokyo.")
         case .sort:
@@ -202,6 +225,11 @@ struct TourCard: View {
 
     @ViewBuilder private var actionButton: some View {
         switch step {
+        case .fly:
+            if let app = flightApp {
+                Button(String(localized: "Open \(app.title)")) { state.launch(app) }
+                    .buttonStyle(PillButtonStyle(prominent: true))
+            }
         case .sort:
             Button(String(localized: "Sort by Colour")) { state.sortEverythingByColour() }
                 .buttonStyle(PillButtonStyle(prominent: true))

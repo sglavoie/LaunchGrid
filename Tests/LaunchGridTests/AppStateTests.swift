@@ -752,7 +752,8 @@ func installed(_ name: String) -> InstalledApp {
         state.drag.folderGridFrame = CGRect(x: 0, y: 0, width: 700, height: 100)
         state.drag.folderPanelFrame = CGRect(x: 0, y: 0, width: 700, height: 150)
         let start = state.iconCenter(0, inFolder: inFolder)
-        state.dragChanged(start: start, location: CGPoint(x: 320, y: start.y))
+        // Past the last app: a folder of three has three columns across its frame.
+        state.dragChanged(start: start, location: CGPoint(x: inFolder ? 650 : 320, y: start.y))
         #expect(state.drag.active)
         #expect(state.drag.pendingGap == 2)
         state.drag.pagerFrame = .zero

@@ -159,6 +159,11 @@ struct GeneralSettings: View {
                     .onChange(of: prefs.showSuggestions) { state.refreshSuggestions() }
                 Text("Above the first page, a row of what you open most around this time of day; in the room left on the last page, what you opened last. Your pages stay as they are.")
                     .font(.caption).foregroundStyle(.secondary)
+                #if !APP_STORE
+                Toggle("Show recent documents", isOn: $prefs.showRecentDocuments)
+                Text("Under an app found by search, and in its menu under Open Recent: the documents it opened lately, as its Dock menu lists them. ⌥⌘1–3 opens one.")
+                    .font(.caption).foregroundStyle(.secondary)
+                #endif
             }
             Section("Gestures") {
                 Toggle("Pinch to open", isOn: $prefs.pinchToOpen)
@@ -398,6 +403,9 @@ struct AppearanceSettings: View {
                 ValueSlider(title: "Icon size", value: $prefs.iconScale, range: 0.6...1.4, valueText: percent(prefs.iconScale))
                 Toggle("Show app names", isOn: $prefs.showLabels)
                 Toggle("Show a dot under running apps", isOn: $prefs.showRunningIndicator)
+                #if !APP_STORE
+                DockBadgesSetting(prefs: prefs)
+                #endif
             }
             Section("Motion") {
                 Toggle("Reduce motion", isOn: $prefs.reduceMotion)
@@ -1136,3 +1144,36 @@ extension View {
         }
     }
 }
+
+#if !APP_STORE
+/// The Dock badges toggle, with what macOS still has to allow.
+private struct DockBadgesSetting: View {
+    @Bindable var prefs: Preferences
+    @State private var permitted = DockBadges.permitted
+
+    var body: some View {
+        Toggle("Show the Dock’s badges on icons", isOn: $prefs.showDockBadges)
+            .onChange(of: prefs.showDockBadges) { _, on in
+                if on && !DockBadges.permitted { DockBadges.requestAccess() }
+            }
+        Text("Unread mail, messages and other counts apps show on the Dock, on their tiles too, and added up on a folder. LaunchGrid reads them from the Dock while the grid is up, through Accessibility, and keeps nothing.")
+            .font(.caption).foregroundStyle(.secondary)
+        if prefs.showDockBadges && !permitted {
+            Text("macOS hasn’t allowed it yet: turn LaunchGrid on under Privacy & Security › Accessibility.")
+                .font(.caption).foregroundStyle(.orange)
+            Button("Open Accessibility Settings…") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            }
+        }
+        // Granted in System Settings while this is open: the warning goes once it's allowed.
+        Color.clear.frame(height: 0)
+            .task(id: prefs.showDockBadges) {
+                while !Task.isCancelled {
+                    permitted = DockBadges.permitted
+                    if permitted || !prefs.showDockBadges { break }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+    }
+}
+#endif

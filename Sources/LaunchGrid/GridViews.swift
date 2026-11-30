@@ -6,6 +6,7 @@ import LaunchGridCore
 struct GridRootView: View {
     @Environment(AppState.self) private var state
     @Environment(\.reduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var size: CGSize = .zero
     /// Ties each tile on the page to its search result, so typing lifts the matches out of
     /// the grid into the results, and clearing the search puts them back.
@@ -53,6 +54,10 @@ struct GridRootView: View {
             }
             .padding(.horizontal, 48)
             .scaleEffect(state.pinchScale)
+            // An open folder sets the grid back out of focus, so its own icons stand clear of
+            // the ones behind its glass. Reduce Transparency already makes the glass opaque.
+            .blur(radius: folderModal && !reduceTransparency ? 14 : 0)
+            .animation(state.isShown ? .easeOut(duration: 0.25) : nil, value: folderModal)
             .accessibilityHidden(folderModal || editModal)
 
             ZStack {
@@ -76,10 +81,11 @@ struct GridRootView: View {
             // leaving a folder open that nobody could see.
             // With Reduce Motion, a short fade, as for the rename card.
             .animation(state.isShown ? AppState.pageAnimation ?? .easeOut(duration: 0.15) : nil, value: state.openFolderID)
+            // The Dock's badges, read while the grid is up (Settings › Appearance).
+            .task(id: "\(state.isShown) \(state.prefs.showDockBadges)") { await state.followDockBadges() }
 
             DragLayer()
             LandingLayer()
-            LaunchFlightLayer()
 
             ZStack {
                 if let edit = state.textEdit {
@@ -127,6 +133,11 @@ struct GridRootView: View {
             }
             .animation(state.isShown ? AppState.pageAnimation ?? .easeOut(duration: 0.15) : nil, value: state.showingShortcuts)
         }
+        // Hiding for a flight, everything but the flying icon fades, so it's seen all the way
+        // into its window over the desktop rather than fading out with the grid.
+        .opacity(state.flightFading ? 0 : 1)
+        .animation(state.flightFading ? .easeIn(duration: LaunchFlight.duration * 0.7) : nil, value: state.flightFading)
+        .overlay { LaunchFlightLayer() }
         .coordinateSpace(name: "root")
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: {
             state.drag.rootOrigin = $0
@@ -158,7 +169,12 @@ struct GridRootView: View {
         }
         let c = state.iconCenter(i, inFolder: false)
         let tile = CGPoint(x: frame.minX + c.x, y: frame.minY + c.y)
-        let panel = state.drag.folderPanelFrame.width > 0 ? state.drag.folderPanelFrame.width : size.width * 0.6
+        // The panel this folder opens to: its shown columns of page-sized cells and the panel's
+        // padding (the last panel's measured width belongs to another folder, maybe narrower).
+        let cols = FolderLayout.columns(apps: folder.items.count, grid: state.grid)
+        let cell = state.pageLayout.cell
+        let cellW = min(cell.width, cell.height * FolderPanel.cellAspect)
+        let panel = cellW > 0 ? cellW * CGFloat(cols) + 48 : size.width * 0.6
         let offset = CGSize(width: tile.x - size.width / 2, height: tile.y - size.height / 2)
         return .folderZoom(offset: offset, startScale: min(0.5, state.pageIconSize / max(panel, 1)))
     }
@@ -344,6 +360,7 @@ struct TopBarLayout: Layout {
 struct SearchField: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.backgroundTint) private var tint
     @AccessibilityFocusState private var voiceOverFocus: Bool
 
     var body: some View {
@@ -361,15 +378,16 @@ struct SearchField: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 19))
-        .padding(.horizontal, 16)
+        .font(.system(size: 20))
+        .padding(.horizontal, 18)
         // Narrower only when a small window leaves no room beside the buttons (`TopBarLayout`).
         // It opens out a little once something is typed, making room for it.
-        .frame(minWidth: 140, idealWidth: typing ? 560 : 500, maxWidth: typing ? 560 : 500, minHeight: 46, maxHeight: 46)
-        // Dark under the glass, so the white text reads over a light background too.
-        .background(.black.opacity(high ? 0.5 : 0.12), in: Capsule())
-        .glassSurface(Capsule())
-        .shadow(color: .black.opacity(0.18), radius: typing ? 14 : 8, y: typing ? 5 : 3)
+        .frame(minWidth: 140, idealWidth: typing ? 580 : 520, maxWidth: typing ? 580 : 520, minHeight: 50, maxHeight: 50)
+        // A touch dark under the clear glass, so the white text reads over a light background too.
+        .background(.black.opacity(high ? 0.5 : 0.16), in: Capsule())
+        .glassSurface(Capsule(), clear: true)
+        // While typing, a glow in the background's colour gathers round it.
+        .shadow(color: (typing && !high ? tint ?? .white : .black).opacity(typing ? 0.35 : 0.16), radius: typing ? 18 : 8, y: typing ? 2 : 3)
         .animation(.spring(response: 0.34, dampingFraction: 0.8), value: typing)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             SearchComposition.shared.fieldFrame = $0
@@ -850,12 +868,14 @@ struct ItemView: View {
     var captionWidth: CGFloat?
     var onDelete: (() -> Void)?
     @Environment(\.tileLift) private var lift
+    @Environment(\.tileTilt) private var tilt
 
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .topLeading) {
                 icon
                     .frame(width: iconSize, height: iconSize)
+                    .modifier(IconTilt(tilt: tilt, size: iconSize))
                     .modifier(IconShadow(lift: lift, size: iconSize))
                     .background {
                         if mergeTarget && item.folder == nil {
@@ -878,6 +898,14 @@ struct ItemView: View {
                             LaunchRing(size: iconSize)
                         }
                     }
+                    .overlay(alignment: .topTrailing) {
+                        // The Dock's count, on the tile too (Settings › Appearance).
+                        if let badge = state.dockBadge(item) {
+                            DockBadgeView(text: badge, iconSize: iconSize)
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.spring(response: 0.32, dampingFraction: 0.55), value: state.dockBadge(item))
                     .overlay(alignment: .bottomLeading) {
                         // With no name to sit beside, at the icon's corner.
                         if isNew && !(state.prefs.showLabels && labelsFit) {
@@ -1372,6 +1400,15 @@ struct SearchResultsView: View {
                         // New matches grow in where they rank, dropped ones shrink away.
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                 }
+                // When the results all stand on one row, the room under them shows what the
+                // focused app (or the top hit) opened lately, as its Dock menu would.
+                if places.hero, !results.isEmpty, results.count <= places.topRowCount,
+                   let app = (state.focusIndex.flatMap { results[safe: $0] } ?? results.first)?.item.app {
+                    RecentStrip(app: app)
+                        .frame(maxWidth: geo.size.width - 40)
+                        .position(x: geo.size.width / 2, y: places.center(0).y + places.heroRowHeight / 2 + 36)
+                        .transition(.opacity)
+                }
             }
             // Each keystroke re-ranks: results slide to their new places rather than jump.
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86), value: results.map(\.id))
@@ -1540,7 +1577,7 @@ struct FolderPanel: View {
         GeometryReader { geo in
             let grid = state.grid
             let pager = state.drag.pagerSize
-            let cols = FolderLayout.columns(grid)
+            let cols = FolderLayout.columns(apps: folder.items.count, grid: grid)
             let rows = FolderLayout.rows(apps: folder.items.count, grid: grid)
             let pages = FolderLayout.pageCount(apps: folder.items.count, grid: grid)
             // The page's cells, but never more than the overlay has room for once the panel's
@@ -1548,8 +1585,9 @@ struct FolderPanel: View {
             let room = CGSize(width: geo.size.width - 64, height: geo.size.height - (pages > 1 ? 150 : 125))
             // As wide as the page's cells, which stop widening past `GridLayout.pageCellAspect`.
             let pageWidth = pager.width > 0 ? state.pageLayout.cell.width * CGFloat(grid.columns) : 0
-            let cellW = min(max(pageWidth, 400), room.width) / CGFloat(grid.columns)
             let cellH = min(max(pager.height, 300) / CGFloat(grid.rows), max(room.height, 0) / CGFloat(rows))
+            // No wider than tall: a wide display's page cells would spread a few apps far apart.
+            let cellW = min(min(max(pageWidth, 400), room.width) / CGFloat(grid.columns), cellH * Self.cellAspect)
             let gridSize = CGSize(width: max(cellW, 0) * CGFloat(cols), height: max(cellH, 0) * CGFloat(rows))
             VStack(spacing: 10) {
                 Text(folder.name)
@@ -1599,6 +1637,13 @@ struct FolderPanel: View {
             // Darker under the glass than the smaller surfaces: the grid behind a panel this
             // size would otherwise show through busily around the folder's own icons.
             .background(.black.opacity(contrast == .increased ? 0.55 : 0.32), in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+            // A wash of its own apps' colours, left to right as they stand, so each folder has
+            // a look of its own; none with Increase Contrast or when no icon has a colour yet.
+            .background {
+                if contrast != .increased, let wash = Self.wash(folder) {
+                    RoundedRectangle(cornerRadius: 32, style: .continuous).fill(wash).opacity(0.22)
+                }
+            }
             .glassSurface(RoundedRectangle(cornerRadius: 32, style: .continuous))
             .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
             .contentShape(RoundedRectangle(cornerRadius: 32))
@@ -1615,6 +1660,16 @@ struct FolderPanel: View {
     }
 
     nonisolated static let space = "folderPanel"
+    /// The widest a folder's cell is for its height.
+    static let cellAspect: CGFloat = 1.05
+
+    /// The colours of the folder's first apps that have one, as a gradient across the panel.
+    static func wash(_ folder: Folder) -> LinearGradient? {
+        let tints = folder.items.prefix(9).compactMap(\.gridItem.hoverTint)
+        guard !tints.isEmpty else { return nil }
+        let stops = tints.count == 1 ? [tints[0], tints[0]] : Array(tints.prefix(4))
+        return LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 }
 
 struct FolderPageContent: View {
@@ -1625,7 +1680,7 @@ struct FolderPageContent: View {
 
     var body: some View {
         let layout = GridLayout(size: size, rows: FolderLayout.rows(apps: folder.items.count, grid: state.grid),
-                                columns: FolderLayout.columns(state.grid))
+                                columns: FolderLayout.columns(apps: folder.items.count, grid: state.grid))
         let icon = state.folderIconSize(layout)
         let perPage = FolderLayout.perPage(state.grid)
         var entries: [(id: UUID, member: FolderMember?)] = state.remainingFolderItems().map { ($0.id, $0) }
@@ -1838,6 +1893,16 @@ struct MenuEntry {
                 guard let current = state.grid.item(a.id)?.app else { return }
                 state.launch(current)
             })
+            // What it opened lately, as its Dock menu lists them.
+            let recents = multi ? [] : state.recentDocuments(of: a)
+            if !recents.isEmpty {
+                entries.append(.submenu(String(localized: "Open Recent"), recents.map { url in
+                    .button(FileManager.default.displayName(atPath: url.path)) {
+                        guard let current = state.grid.item(a.id)?.app else { return }
+                        state.openRecent(url, with: current)
+                    }
+                }))
+            }
             entries.append(.button(String(localized: "Show in Finder"), key: .showInFinder) {
                 guard let current = state.grid.item(a.id) else { return }
                 state.showInFinder(current)

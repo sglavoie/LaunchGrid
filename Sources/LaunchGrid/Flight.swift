@@ -105,6 +105,7 @@ extension AppState {
         let shared = target.intersection(bounds)
         guard !shared.isNull, shared.width * shared.height >= 0.5 * target.width * target.height else { return }
         launchFlight = LaunchFlight(item: .app(app), from: place.center, size: place.size, to: target)
+        tourDid(.flew)
         LaunchFlight.last = "\(app.title) from \(Int(place.center.x)),\(Int(place.center.y)) size \(Int(place.size)) to \(Int(target.minX)),\(Int(target.minY)) \(Int(target.width))x\(Int(target.height))"
     }
 }

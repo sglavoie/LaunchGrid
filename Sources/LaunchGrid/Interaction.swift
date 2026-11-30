@@ -97,7 +97,12 @@ struct GridLayout {
 }
 
 enum FolderLayout {
+    /// The grid's columns: how a full folder page is laid out and counted (`perPage`).
     static func columns(_ grid: Grid) -> Int { grid.columns }
+    /// The columns an open folder shows: the grid's, or as many as its apps when they don't
+    /// fill one row, so a small folder opens as a card as wide as what's in it rather than a
+    /// band across the screen with the grid showing through its empty half.
+    static func columns(apps: Int, grid: Grid) -> Int { max(1, min(columns(grid), apps)) }
     static func maxRows(_ grid: Grid) -> Int { max(1, grid.rows - 1) }
     static func perPage(_ grid: Grid) -> Int { columns(grid) * maxRows(grid) }
 
@@ -500,7 +505,7 @@ extension AppState {
     var folderLayout: GridLayout {
         GridLayout(size: drag.folderGridFrame.size,
                    rows: FolderLayout.rows(apps: openFolder?.items.count ?? 0, grid: grid),
-                   columns: FolderLayout.columns(grid))
+                   columns: FolderLayout.columns(apps: openFolder?.items.count ?? 0, grid: grid))
     }
 
     /// Items of a page as displayed during a drag: dragged ones removed.

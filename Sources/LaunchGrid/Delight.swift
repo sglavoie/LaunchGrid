@@ -14,6 +14,9 @@ import LaunchGridCore
 /// a clear edge.
 struct GlassSurface<S: InsettableShape>: ViewModifier {
     let shape: S
+    /// The clearer glass (macOS 26), for a surface that should feel light rather than a slab,
+    /// with its edge lit from above.
+    var clear = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.backgroundTint) private var tint
 
@@ -24,7 +27,8 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
         let hint = high ? nil : tint
         Group {
             if #available(macOS 26.0, *) {
-                content.glassEffect(hint.map { .regular.tint($0.opacity(0.3)) } ?? .regular, in: shape)
+                let glass: Glass = clear ? .clear : .regular
+                content.glassEffect(hint.map { glass.tint($0.opacity(clear ? 0.22 : 0.3)) } ?? glass, in: shape)
             } else {
                 content
                     .background { if let hint { shape.fill(hint.opacity(0.18)) } }
@@ -32,13 +36,20 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
             }
         }
         .animation(.easeInOut(duration: 0.4), value: tint)
-        .overlay(shape.strokeBorder(.white.opacity(high ? 0.55 : 0.12), lineWidth: high ? 1 : 0.5))
+        .overlay {
+            if clear && !high {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom),
+                                   lineWidth: 1)
+            } else {
+                shape.strokeBorder(.white.opacity(high ? 0.55 : 0.12), lineWidth: high ? 1 : 0.5)
+            }
+        }
     }
 }
 
 extension View {
-    func glassSurface<S: InsettableShape>(_ shape: S) -> some View {
-        modifier(GlassSurface(shape: shape))
+    func glassSurface<S: InsettableShape>(_ shape: S, clear: Bool = false) -> some View {
+        modifier(GlassSurface(shape: shape, clear: clear))
     }
 }
 
@@ -57,17 +68,29 @@ struct FocusHalo: View {
 
     static let cornerRadius: CGFloat = 16
 
+    /// 16 points around an ordinary tile, rounder around a large one.
+    static func cornerRadius(for size: CGSize) -> CGFloat {
+        max(cornerRadius, min(size.width, size.height) * 0.17)
+    }
+
     var body: some View {
         let high = contrast == .increased
-        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        // Rounder as it grows, so the top hit's large focus is a soft pane, not a box.
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius(for: size), style: .continuous)
         let glow = tint ?? .white
+        // Lit from above: the edge is bright along the top and fades down the sides, as the
+        // glass surfaces' are.
+        let edge = high ? AnyShapeStyle(.white)
+            : AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.3), glow.opacity(0.35)],
+                                           startPoint: .top, endPoint: .bottom))
         shape
-            .fill(RadialGradient(colors: [glow.opacity(high ? 0.45 : 0.34), glow.opacity(high ? 0.2 : 0.08)],
+            .fill(RadialGradient(colors: [glow.opacity(high ? 0.45 : 0.36), glow.opacity(high ? 0.2 : 0.1)],
                                  center: .center, startRadius: 0, endRadius: max(size.width, size.height) * 0.6))
-            .overlay(shape.fill(.white.opacity(high ? 0.16 : 0.07)))
-            .overlay(shape.strokeBorder(.white.opacity(high ? 1 : 0.75), lineWidth: high ? 3 : 1.5))
-            .overlay(shape.inset(by: -1).strokeBorder(.black.opacity(high ? 0.7 : 0.3), lineWidth: 1))
-            .shadow(color: glow.opacity(high ? 0 : 0.45), radius: 10)
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(high ? 0.16 : 0.12), .white.opacity(high ? 0.16 : 0.02)],
+                                               startPoint: .top, endPoint: .bottom)))
+            .overlay(shape.strokeBorder(edge, lineWidth: high ? 3 : 1.25))
+            .overlay(shape.inset(by: -1).strokeBorder(.black.opacity(high ? 0.7 : 0.18), lineWidth: 1))
+            .shadow(color: glow.opacity(high ? 0 : 0.5), radius: 18)
             .frame(width: size.width, height: size.height)
             // The focused tile flying to its window takes its focus along: no empty ring behind.
             .opacity(state.launchFlight == nil ? 1 : 0)
@@ -99,6 +122,9 @@ extension EnvironmentValues {
     /// How a tile is held: lifted under the pointer (1), pressed in (-1) or at rest (0), for
     /// its icon's shadow (`TileMotion` sets it, `ItemView` draws it).
     @Entry var tileLift: Int = 0
+    /// Where the pointer is over a lifted tile, -1...1 across and down; zero when it isn't
+    /// (`TileMotion` sets it, `IconTilt` leans the icon toward it).
+    @Entry var tileTilt: CGPoint = .zero
     /// The background's colour for the glass to take on (`GlassSurface`), when the setting is on.
     @Entry var backgroundTint: Color? = nil
 }
@@ -107,6 +133,40 @@ extension EnvironmentValues {
 /// pointer and tightens as it's pressed, so the lift reads as height. One blurred picture
 /// made once and scaled, rather than a shadow worked out for every icon on every frame, which
 /// slowed the grid's showing. At rest with Reduce Motion.
+/// A lifted icon leaning toward the pointer, as a card would under a finger, with a light
+/// sliding across its face where the pointer is. Only under the pointer, never with Reduce
+/// Motion (`TileMotion` leaves `tileTilt` at zero then).
+struct IconTilt: ViewModifier {
+    let tilt: CGPoint
+    let size: CGFloat
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The most it leans, in degrees.
+    static let maxAngle: Double = 10
+
+    func body(content: Content) -> some View {
+        let on = tilt != .zero
+        // The artwork's rounded square inside the icon's frame (0.82 of it), for the light.
+        let art = RoundedRectangle(cornerRadius: size * 0.82 * 0.225, style: .continuous)
+        content
+            .overlay {
+                if on && contrast != .increased {
+                    art.fill(RadialGradient(colors: [.white.opacity(0.2), .white.opacity(0)],
+                                            center: UnitPoint(x: 0.5 + tilt.x * 0.5, y: 0.5 + tilt.y * 0.5),
+                                            startRadius: 0, endRadius: size * 0.5))
+                        .frame(width: size * 0.82, height: size * 0.82)
+                        .blendMode(.plusLighter)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            // Its edge under the pointer comes toward you.
+            .rotation3DEffect(.degrees(Double(-tilt.y) * Self.maxAngle), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .rotation3DEffect(.degrees(Double(tilt.x) * Self.maxAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .animation(.spring(response: on ? 0.22 : 0.45, dampingFraction: on ? 0.85 : 0.6), value: tilt)
+    }
+}
+
 struct IconShadow: ViewModifier {
     let lift: Int
     let size: CGFloat

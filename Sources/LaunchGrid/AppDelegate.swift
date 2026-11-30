@@ -229,7 +229,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // Longer still for an icon flying to its window (`LaunchFlight`).
             let zoom = !Motion.reduced
             let flies = self?.state.launchFlight != nil
-            self?.overlay.hide(deactivate: false, duration: !zoom ? 0.12 : flies ? LaunchFlight.duration : 0.2)
+            if zoom && flies {
+                // The grid fades inside the window while the icon flies on; the window goes
+                // once it has landed.
+                self?.state.flightFading = true
+                self?.overlay.hide(deactivate: false, duration: 0.1, after: LaunchFlight.duration)
+            } else {
+                self?.overlay.hide(deactivate: false, duration: !zoom ? 0.12 : 0.2)
+            }
         }
         state.onLaunchedBehind = { [weak self] in self?.overlay.openedBehind($0) }
         state.onError = { [weak self] title, detail in self?.showError(title, detail) }
