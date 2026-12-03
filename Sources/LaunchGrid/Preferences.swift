@@ -141,6 +141,19 @@ final class Preferences {
             d.set(usage.hoursPropertyList, forKey: "usageHours")
         }
     }
+    /// When each item on the grid was last in use (opened here, or seen running), for spring
+    /// cleaning. Only what LaunchGrid saw happen.
+    var lastUse: LastUse { didSet { d.set(lastUse.propertyList, forKey: "lastUse") } }
+    /// When LaunchGrid began counting what's in use, the first time it ran with spring cleaning.
+    var lastUseSince: Date { didSet { d.set(lastUseSince.timeIntervalSinceReferenceDate, forKey: "lastUseSince") } }
+    /// Items kept out of spring cleaning (`Usage.key(for:)`): never offered, never faded.
+    var keptFromCleaning: Set<String> { didSet { d.set(keptFromCleaning.sorted(), forKey: "keptFromCleaning") } }
+    /// How long something goes unused before spring cleaning offers it.
+    var cleaningPeriod: SpringCleaning.Period { didSet { d.set(cleaningPeriod.rawValue, forKey: "cleaningPeriod") } }
+    /// Tiles not used for a while slowly lose their colour (`SpringCleaning.fade`).
+    var fadeUnused: Bool { didSet { d.set(fadeUnused, forKey: "fadeUnused") } }
+    /// The attic: the folder spring cleaning puts things away in, while it's there.
+    var atticFolderID: UUID? { didSet { d.set(atticFolderID?.uuidString, forKey: "atticFolderID") } }
     /// System Settings panes ("Bluetooth", "Displays") found by search, after the grid's items.
     var searchSettingsPanes: Bool { didSet { d.set(searchSettingsPanes, forKey: "searchSettingsPanes") } }
     /// A row of the apps opened most around this time of day, above the first page.
@@ -192,6 +205,8 @@ final class Preferences {
             "playSounds": false,
             "tintFromBackground": true,
             "folderPlacement": FolderPlacement.first.rawValue,
+            "cleaningPeriod": SpringCleaning.Period.threeMonths.rawValue,
+            "fadeUnused": true,
         ])
         // Keyboard translation takes a 16-bit key code. A hand-edited value outside that
         // range must not reach the shortcut label's narrowing conversion.
@@ -226,6 +241,15 @@ final class Preferences {
         pinchToOpen = d.bool(forKey: "pinchToOpen")
         hotCorner = HotCorner(rawValue: d.string(forKey: "hotCorner") ?? "") ?? .none
         usage = Usage(propertyList: d.dictionary(forKey: "usage"), hours: d.dictionary(forKey: "usageHours"))
+        lastUse = LastUse(propertyList: d.dictionary(forKey: "lastUse"))
+        let since = (d.object(forKey: "lastUseSince") as? Double).flatMap { $0.isFinite ? $0 : nil }
+        // The first run that counts writes when counting began.
+        if since == nil { d.set(Date().timeIntervalSinceReferenceDate, forKey: "lastUseSince") }
+        lastUseSince = Date(timeIntervalSinceReferenceDate: since ?? d.double(forKey: "lastUseSince"))
+        keptFromCleaning = Set(d.stringArray(forKey: "keptFromCleaning") ?? [])
+        cleaningPeriod = SpringCleaning.Period(rawValue: d.string(forKey: "cleaningPeriod") ?? "") ?? .threeMonths
+        fadeUnused = d.bool(forKey: "fadeUnused")
+        atticFolderID = d.string(forKey: "atticFolderID").flatMap(UUID.init(uuidString:))
         searchSettingsPanes = d.bool(forKey: "searchSettingsPanes")
         showSuggestions = d.bool(forKey: "showSuggestions")
         showRecentDocuments = d.bool(forKey: "showRecentDocuments")

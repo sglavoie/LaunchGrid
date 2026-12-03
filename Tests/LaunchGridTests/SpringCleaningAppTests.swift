@@ -1,0 +1,110 @@
+import AppKit
+import Foundation
+import Testing
+@testable import LaunchGrid
+@testable import LaunchGridCore
+
+/// Spring cleaning in the app: counting what's in use, the tiles fading, and the panel putting
+/// what's gone unused away in the attic.
+@MainActor @Suite(.tempDir) struct SpringCleaningAppTests {
+    let day: TimeInterval = 24 * 3600
+
+    /// A state whose clock is moved on by `days` from when the grid was made.
+    func aged(_ names: [String], days: Double) -> (AppState, Date) {
+        let state = makeState(names)
+        let start = Date()
+        state.clock = { start.addingTimeInterval(days * 24 * 3600) }
+        return (state, start)
+    }
+
+    func id(_ state: AppState, _ name: String) -> UUID {
+        state.grid.allApps.first { $0.name == name }!.id
+    }
+
+    @Test func countingBeginsWithTheLayout() {
+        let state = makeState(["A", "B"])
+        #expect(state.prefs.lastUse.marks.keys.sorted() == ["app:com.test.A", "app:com.test.B"])
+        #expect(state.prefs.lastUse.marks.values.allSatisfy { !$0.used })
+    }
+
+    @Test func tilesFadeAsThePeriodGoesByAndComeBackWhenUsed() {
+        let (state, _) = aged(["A", "B"], days: 0)
+        let a = GridItem.app(state.grid.allApps[0])
+        #expect(state.cleaningFade(a) == 0)
+        let start = Date()
+        state.clock = { start.addingTimeInterval(91 * 24 * 3600) }
+        #expect(state.cleaningFade(a) == 1)
+        // Opened from here, it has its colour back at once.
+        state.recordUse(a)
+        #expect(state.cleaningFade(a) == 0)
+        // Running, however it was opened, it doesn't fade either.
+        let b = GridItem.app(state.grid.allApps[1])
+        #expect(state.cleaningFade(b) == 1)
+        state.runningApps = ["com.test.B"]
+        #expect(state.cleaningFade(b) == 0)
+        // Kept, nor does it; and with the setting off, nothing does.
+        state.runningApps = []
+        state.keepFromCleaning("app:com.test.B")
+        #expect(state.cleaningFade(b) == 0)
+        state.prefs.keptFromCleaning = []
+        state.prefs.fadeUnused = false
+        #expect(state.cleaningFade(b) == 0)
+    }
+
+    @Test func seenRunningCountsAsAUse() {
+        let (state, _) = aged(["A", "B"], days: 100)
+        state.runningApps = ["com.test.A"]
+        state.noteRunningInUse()
+        state.runningApps = []
+        #expect(state.cleaningCandidates.map(\.item.title) == ["B"])
+    }
+
+    @Test func putsTheTickedOnesAwayInTheAtticAsOneUndoStep() {
+        let (state, _) = aged(["A", "B", "C"], days: 100)
+        #expect(state.cleaningCandidates.map(\.item.title) == ["A", "B", "C"])
+        state.showSpringCleaning()
+        state.cleaningUnticked = [id(state, "B")]
+        #expect(state.cleaningTicked == [id(state, "A"), id(state, "C")])
+        state.moveToAttic(state.cleaningTicked)
+        #expect(!state.showingSpringCleaning)
+        let attic = try! #require(state.attic)
+        #expect(attic.name == "Attic")
+        #expect(attic.apps.map(\.name) == ["A", "C"])
+        #expect(state.grid.pages[0].items.map(\.title) == ["B", "Attic"])
+        #expect(state.toast?.contains("Put 2 items away in Attic") == true)
+        // What's in the attic isn't offered again.
+        #expect(state.cleaningCandidates.map(\.item.title) == ["B"])
+        // More go into the same attic, even renamed.
+        state.apply { $0.rename(attic.id, to: "Old Things") }
+        state.moveToAttic([id(state, "B")])
+        #expect(state.attic?.id == attic.id)
+        #expect(state.attic?.apps.map(\.name) == ["A", "C", "B"])
+        state.undo()
+        #expect(state.grid.pages[0].items.map(\.title) == ["B", "Old Things"])
+        state.undo()
+        state.undo()
+        #expect(state.grid.pages[0].items.map(\.title) == ["A", "B", "C"])
+        // Undone, the clock carries on rather than starting again.
+        #expect(state.cleaningCandidates.count == 3)
+    }
+
+    @Test func removingFromThePanelRemovesAsDeleteDoes() {
+        let (state, _) = aged(["A", "B"], days: 100)
+        state.showSpringCleaning()
+        state.removeUnused([id(state, "A")])
+        #expect(!state.showingSpringCleaning)
+        #expect(state.grid.allApps.map(\.name) == ["B"])
+        #expect(state.grid.removedBundleIDs.contains("com.test.A"))
+    }
+
+    @Test func searchFindsThePanel() {
+        let state = makeState(["A"])
+        #expect(AppCommand.matches("tidy") == [.springCleaning])
+        #expect(AppCommand.matches("attic") == [.springCleaning])
+        #expect(AppCommand.matches("spring") == [.springCleaning])
+        state.perform(.springCleaning)
+        #expect(state.showingSpringCleaning)
+        state.didHide()
+        #expect(!state.showingSpringCleaning)
+    }
+}

@@ -1,15 +1,17 @@
 import Foundation
 
 /// Something LaunchGrid itself does that search can find, as it finds System Settings panes:
-/// "shortcuts" or "keys" offers the Keyboard Shortcuts panel. In no layout: choosing it goes
+/// "shortcuts" or "keys" offers the Keyboard Shortcuts panel, "tidy" or "attic" Spring Cleaning. In no layout: choosing it goes
 /// through `AppCommand.command(for:)`, never the grid.
 public enum AppCommand: String, CaseIterable, Sendable {
     case keyboardShortcuts
+    case springCleaning
 
     /// Its name, as shown on its tile.
     public var name: String {
         switch self {
         case .keyboardShortcuts: String(localized: "Keyboard Shortcuts")
+        case .springCleaning: String(localized: "Spring Cleaning")
         }
     }
 
@@ -17,12 +19,14 @@ public enum AppCommand: String, CaseIterable, Sendable {
     public var keywords: [String] {
         switch self {
         case .keyboardShortcuts: ["Shortcuts", "Keys", "Hotkeys", "Key Bindings", "Cheat Sheet", "Help"]
+        case .springCleaning: ["Tidy Up", "Clean Up", "Declutter", "Attic", "Unused"]
         }
     }
 
     public var symbol: String {
         switch self {
         case .keyboardShortcuts: "keyboard"
+        case .springCleaning: "leaf"
         }
     }
 

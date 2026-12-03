@@ -85,6 +85,8 @@ struct LibraryActions: @unchecked Sendable {
     var requestPinchAccess: () -> Void = {}
     /// Shows the grid with its Keyboard Shortcuts panel up.
     var showShortcuts: () -> Void = {}
+    /// Shows the grid with its Spring Cleaning panel up.
+    var showSpringCleaning: () -> Void = {}
 }
 
 struct GeneralSettings: View {
@@ -727,6 +729,28 @@ struct LibrarySettings: View {
                     if !Task.isCancelled { libraryStatus = nil }
                 }
                 Text("Excluded apps stay off the grid and aren't added back by scans or rebuilds.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Spring Cleaning") {
+                Picker("Offer what's unused for", selection: $prefs.cleaningPeriod) {
+                    ForEach(SpringCleaning.Period.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Fade unused apps on the grid", isOn: $prefs.fadeUnused)
+                LabeledContent("Unused for \(prefs.cleaningPeriod.duration)") {
+                    HStack {
+                        Text("\(state.cleaningCandidates.count) items")
+                        Button("Spring Cleaning…") { actions.showSpringCleaning() }
+                    }
+                }
+                if !prefs.keptFromCleaning.isEmpty {
+                    LabeledContent("Kept") {
+                        HStack {
+                            Text("\(prefs.keptFromCleaning.count) items")
+                            Button("Offer Again") { prefs.keptFromCleaning = [] }
+                        }
+                    }
+                }
+                Text("Apps and actions slowly lose their colour once they've gone unused for half that time. A use is an open from LaunchGrid, or an app seen running however it was opened, noted since \(prefs.lastUseSince.formatted(date: .abbreviated, time: .omitted)). Nothing is read from your disk.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ActionsSection()

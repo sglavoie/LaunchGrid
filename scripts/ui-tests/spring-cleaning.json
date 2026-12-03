@@ -1,0 +1,38 @@
+{
+  "name": "Search and the ⋯ menu open Spring Cleaning; Return puts the ticked items in the attic, ⌘Z brings them back",
+  "fixture": {
+    "rows": 3, "columns": 4,
+    "pages": [["Tools", "Delta", "Echo"]],
+    "pageTitles": ["First"],
+    "folders": {"Tools": ["Alpha", "Beta"]}
+  },
+  "steps": [
+    {"run": "show"},
+    {"expect": {"keyWindow": true, "pagerReady": true, "springCleaningShown": false, "springOffered": []}},
+    {"run": "age:100"},
+    {"expect": {"springOffered": ["Alpha", "Beta", "Delta", "Echo"]}},
+    {"run": "keys:t,i,d,y"},
+    {"expect": {"query": "tidy", "searchResults": ["Spring Cleaning"]}},
+    {"run": "keys:36"},
+    {"expect": {"springCleaningShown": true, "query": "tidy"}},
+    {"run": "keys:e"},
+    {"expect": {"springCleaningShown": true, "query": "tidy"}},
+    {"run": "keys:53"},
+    {"expect": {"springCleaningShown": false, "query": "tidy"}},
+    {"run": "keys:53"},
+    {"expect": {"query": ""}},
+
+    {"run": "pagemenuhold"},
+    {"run": "menurun:Spring Cleaning…"},
+    {"expect": {"springCleaningShown": true}},
+    {"run": "spring:untick=2"},
+    {"run": "keys:36"},
+    {"expect": {"springCleaningShown": false, "pages": [["Delta", "Attic"]], "folders": {"Attic": ["Alpha", "Beta", "Echo"]},
+                "springOffered": ["Delta"], "toast": "Put 3 items away in Attic — ⌘Z to undo"}},
+    {"run": "keys:cmd+z@6"},
+    {"expect": {"pages": [["Tools", "Delta", "Echo"]], "folders": {"Tools": ["Alpha", "Beta"]},
+                "springOffered": ["Alpha", "Beta", "Delta", "Echo"]}},
+    {"run": "hide"},
+    {"expect": {"shown": false, "springCleaningShown": false}}
+  ]
+}

@@ -15,7 +15,7 @@ struct GridRootView: View {
     var body: some View {
         // A folder or the rename card is modal: VoiceOver stays out of what's beneath it.
         let folderModal = state.openFolder != nil
-        let editModal = state.textEdit != nil || state.showingShortcuts
+        let editModal = state.textEdit != nil || state.panelUp
         let tint = state.prefs.tintFromBackground ? state.backgroundTint.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) } : nil
         ZStack {
             BackgroundView()
@@ -132,6 +132,21 @@ struct GridRootView: View {
                 }
             }
             .animation(state.isShown ? AppState.pageAnimation ?? .easeOut(duration: 0.15) : nil, value: state.showingShortcuts)
+
+            ZStack {
+                if state.showingSpringCleaning {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { state.showingSpringCleaning = false }
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                    SpringCleaningPanel()
+                        .accessibilityAddTraits(.isModal)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
+                }
+            }
+            .animation(state.isShown ? AppState.pageAnimation ?? .easeOut(duration: 0.15) : nil, value: state.showingSpringCleaning)
         }
         // Hiding for a flight, everything but the flying icon fades, so it's seen all the way
         // into its window over the desktop rather than fading out with the grid.
@@ -875,6 +890,8 @@ struct ItemView: View {
             ZStack(alignment: .topLeading) {
                 icon
                     .frame(width: iconSize, height: iconSize)
+                    // Unused for a while, it loses its colour (spring cleaning).
+                    .modifier(UnusedFade(amount: state.cleaningFade(item), lifted: lift != 0 || focused))
                     .modifier(IconTilt(tilt: tilt, size: iconSize))
                     .modifier(IconShadow(lift: lift, size: iconSize))
                     .background {
@@ -2017,6 +2034,7 @@ struct MenuEntry {
             .button(String(localized: "Sort Everything by Colour")) { state.sortEverythingByColour() },
             .divider,
             .button(String(localized: "Add Missing Apps…")) { state.onAddMissing() },
+            .button(String(localized: "Spring Cleaning…")) { state.showSpringCleaning() },
             .divider,
             .button(String(localized: "Keyboard Shortcuts"), key: .shortcuts) { state.showingShortcuts = true },
             .button(String(localized: "Show Me Around")) { state.startTour() },

@@ -69,6 +69,7 @@ Commands use the existing `DebugScript.swift` syntax, one per step:
 | `group`, `undo`, `redo`, `deletepage`, `movetopage:1` | Invoke app-state actions directly |
 | `menuhold`, `smenuhold`, `focusmenuhold`, `pagemenuhold`, `menurun:Sort This Page`, `menutitles` | Capture an item, first search result, focused item or page menu, then run a captured callback or print its entries |
 | `cmdheld`, `cmdheld:off` | Show or hide the ⌘ shortcut strip and number badges, as holding ⌘ alone does |
+| `age:100`, `spring:open`, `spring:untick=1` | Move spring cleaning's clock that many days on; open its panel or untick a row of it |
 | `fakeinstall:Echo`, `autoadd:on` | Simulate a catalog update using the reconciler |
 | `pagetitle:First`, `titleedit` | Set a page title or open its editor |
 | `addaction:{"name": "X", "kind": {...}}`, `runaction:X,argument` | Add an action from its layout JSON (no `;` inside), or run one by name |
@@ -99,6 +100,7 @@ poll every 50 ms, require two consecutive matching samples, and fail after three
 | `textEdit` | `"item:Alpha"`, `"page:First"` or `""` |
 | `keyWindow`, `pagerReady`, `folderReady` | Window focus and measured layout readiness |
 | `shortcutsShown` | Whether the Keyboard Shortcuts panel is up |
+| `springCleaningShown`, `springOffered` | Whether the Spring Cleaning panel is up; what it offers, longest unused first |
 | `strip` | The IDs (`KeyShortcut.id`) of what the ⌘ strip shows, in order; `[]` when it's hidden |
 | `menuKeys` | Object mapping each held menu entry's title to the key it shows (`"⌘E"`), for those that show one |
 

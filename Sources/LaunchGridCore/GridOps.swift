@@ -322,6 +322,34 @@ extension Grid {
         movePrunedContents(of: taken, to: folderID, at: i)
     }
 
+    /// Spring cleaning: puts apps and actions away in the attic, a folder at the end of the
+    /// grid, made there (named `name`) when `attic` names no folder. Folders among `ids`, what's
+    /// already in the attic and search-only actions stay where they are; pages the move empties
+    /// go. Returns the attic's ID, or nil when nothing moved.
+    @discardableResult
+    public mutating func moveToAttic(_ ids: [UUID], attic: UUID?, name: String) -> UUID? {
+        let attic = attic.flatMap { folder($0) == nil ? nil : $0 }
+        let moving = onPages(ids).filter { id in
+            guard let item = item(id), item.folder == nil else { return false }
+            return attic == nil || folder(containing: id)?.id != attic
+        }
+        guard !moving.isEmpty else { return nil }
+        if let attic {
+            removingEmptiedPages { $0.addToFolder(moving, folder: attic) }
+            return attic
+        }
+        let folder = Folder(name: name, items: [])
+        removingEmptiedPages { g in
+            g.forgetNeighbours(moving)
+            let members = g.detach(moving).flatMap(\.members)
+            g.normalize()
+            var filled = folder
+            filled.items = members
+            g.appendAtEnd([.folder(filled)])
+        }
+        return folder.id
+    }
+
     /// The IDs of items on a page (folder members too): search-only actions have no slot.
     private func onPages(_ ids: [UUID]) -> [UUID] {
         ids.filter { locate($0) != nil }

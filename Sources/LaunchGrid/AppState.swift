@@ -85,7 +85,10 @@ final class AppState {
     private var disk = DiskState()
     /// LaunchGrid's own bundle ID: it never belongs on its own grid.
     @ObservationIgnored var ownBundleID = Bundle.main.bundleIdentifier
-    private(set) var hasGridFile: Bool
+    private(set) var hasGridFile: Bool {
+        // Spring cleaning counts from the first layout.
+        didSet { if hasGridFile && !oldValue { trackLastUse() } }
+    }
     /// Whether a scan has found the installed apps yet: building before then would lay out
     /// none of them, or none with their category.
     private(set) var hasScanned = false
@@ -269,6 +272,20 @@ final class AppState {
     var showingShortcuts = false {
         didSet { if showingShortcuts { commandHeld = false; noteTip(.allShortcuts) } }
     }
+    /// The Spring Cleaning panel is up over the grid: what hasn't been used for a while, to put
+    /// away in the attic or remove (`SpringCleaningPanel`).
+    var showingSpringCleaning = false {
+        didSet { if showingSpringCleaning { commandHeld = false } }
+    }
+    /// The rows unticked in the Spring Cleaning panel; every row starts ticked.
+    var cleaningUnticked: Set<UUID> = []
+    /// A panel over the grid has the keys and the pointer: Keyboard Shortcuts or Spring Cleaning.
+    var panelUp: Bool { showingShortcuts || showingSpringCleaning }
+    /// The time, for spring cleaning; the debug scripts move it on.
+    @ObservationIgnored var clock: () -> Date = { Date() } { didSet { refreshCleaningDay() } }
+    /// The day spring cleaning's fades were worked out for: observed, so tiles fade a little
+    /// more on the first show of each day without redrawing at every show.
+    var cleaningDay = 0
     /// Apps opened behind the grid (it stays up) that haven't finished launching: a ring turns
     /// around their tiles, as the Dock bounces their icons, which the grid covers.
     var launchingApps: Set<UUID> = []
@@ -455,6 +472,7 @@ final class AppState {
         // The unreadable file is gone: write the restored layout back before anything else
         // can go wrong, or the next launch would find no layout at all.
         if recoveryNotice != nil && !savesBlocked { scheduleSave() }
+        trackLastUse()
     }
 
     /// Keep each damaged file under a distinct name, even after a second launch in the
@@ -667,6 +685,7 @@ final class AppState {
             }
         }
         pruneSelection()
+        trackLastUse()
     }
 
     /// Keep selections inside folders only while that folder is visible (or hidden by search).
@@ -1848,6 +1867,7 @@ final class AppState {
     func perform(_ command: AppCommand) {
         switch command {
         case .keyboardShortcuts: showingShortcuts = true
+        case .springCleaning: showSpringCleaning()
         }
     }
 
@@ -1877,6 +1897,7 @@ final class AppState {
     func recordUse(_ item: GridItem) {
         prefs.usage.record(item)
         usageGeneration &+= 1
+        noteInUse([item])
     }
 
     /// Starts a command or script in the background and follows it to its end.
@@ -2453,6 +2474,7 @@ final class AppState {
         refreshSuggestions()
         flightFading = false
         isShown = true
+        refreshCleaningDay()
         showCount &+= 1
         tourDidShow()
         focusPrediction()
@@ -2505,6 +2527,7 @@ final class AppState {
     func didHide() {
         commandHeld = false
         showingShortcuts = false
+        showingSpringCleaning = false
         pinchScale = 1
         endFileDrag()
         launchingID = nil
@@ -2591,6 +2614,7 @@ final class AppState {
         // A new app opened some other way (Finder, the Dock) has been seen too.
         let opened = prefs.newAppPaths.filter(set.contains)
         if !opened.isEmpty { prefs.newAppPaths.subtract(opened) }
+        noteRunningInUse()
     }
 
     /// Whether `app` is running: the same copy, or any copy of its app when only one tile has it.

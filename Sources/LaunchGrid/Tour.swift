@@ -50,6 +50,7 @@ extension AppState {
         if openFolderID != nil { closeFolder() }
         editing = false
         showingShortcuts = false
+        showingSpringCleaning = false
         goTo(.fly)
     }
 
@@ -268,7 +269,7 @@ struct TourLayer: View {
         VStack {
             Spacer()
             // Out of the way while ⌘ is held: the strip of shortcuts shows where it is.
-            if let step = state.tourStep, state.textEdit == nil, !state.showingShortcuts, !state.commandHeld {
+            if let step = state.tourStep, state.textEdit == nil, !state.panelUp, !state.commandHeld {
                 TourCard(step: step)
                     .padding(.bottom, 20)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))

@@ -142,9 +142,12 @@ enum DebugScript {
                 case "shoot":
                     // Asks whoever reads stdout to screenshot the window titled like the first part, as
                     // `screencapture -l` does with permission we lack, and waits for the file:
-                    // "shoot:LaunchGrid Settings,general" prints "shoot: <window number> general".
+                    // "shoot:LaunchGrid Settings,general" prints "shoot: <window number> general";
+                    // "shoot:grid,name" shoots the grid.
                     let n = arg.split(separator: ",", maxSplits: 1).map(String.init)
-                    guard n.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.title == n[0] }) else { break }
+                    // "grid" names the overlay, which has no title.
+                    guard n.count == 2, let window = n[0] == "grid" ? overlay.window
+                            : NSApp.windows.first(where: { $0.isVisible && $0.title == n[0] }) else { break }
                     let path = URL(fileURLWithPath: dir).appendingPathComponent("\(n[1]).png").path
                     try? FileManager.default.removeItem(atPath: path)
                     print("shoot: \(window.windowNumber) \(n[1])")
@@ -200,7 +203,9 @@ enum DebugScript {
                 case "wkeys":
                     // Types `text` into the window titled `title`: "wkeys:title,text"; "\r" is Return.
                     let n = arg.split(separator: ",", maxSplits: 1).map(String.init)
-                    guard n.count == 2, let window = NSApp.windows.first(where: { $0.isVisible && $0.title == n[0] }) else { break }
+                    // "grid" names the overlay, which has no title.
+                    guard n.count == 2, let window = n[0] == "grid" ? overlay.window
+                            : NSApp.windows.first(where: { $0.isVisible && $0.title == n[0] }) else { break }
                     for ch in n[1].replacingOccurrences(of: "\\r", with: "\r") {
                         let s = String(ch)
                         let code: UInt16 = s == "\r" ? UInt16(kVK_Return) : 0
@@ -367,6 +372,22 @@ enum DebugScript {
                     if let i = n.first, let item = state.currentItems[safe: i] {
                         for _ in 0..<(n.count > 1 ? n[1] : 1) { state.recordUse(item) }
                     }
+                case "age":
+                    // "age:DAYS": spring cleaning's clock moved on that many days from now, so what
+                    // isn't used in between fades and is offered for putting away.
+                    let days = Double(arg) ?? 0
+                    let start = Date()
+                    state.clock = { start.addingTimeInterval(days * 24 * 3600) }
+                    state.iconGeneration += 1
+                case "spring":
+                    // "spring": prints what spring cleaning offers and each tile's fade on the page;
+                    // "spring:open" opens its panel, "spring:untick=N" unticks row N.
+                    if arg == "open" { state.showSpringCleaning() }
+                    if arg.hasPrefix("untick="), let n = Int(arg.dropFirst(7)),
+                       let candidate = state.cleaningCandidates[safe: n] { state.cleaningUnticked.insert(candidate.id) }
+                    let fades = state.currentItems.map { "\($0.title)=\(String(format: "%.2f", state.cleaningFade($0)))" }
+                    print("spring: panel=\(state.showingSpringCleaning) offered=\(state.cleaningCandidates.map(\.item.title)) ticked=\(state.cleaningTicked.count) attic=\(state.attic.map { "\($0.name):\($0.apps.map(\.name))" } ?? "-") page=\(state.currentPage) fades=\(fades)")
+                    fflush(stdout)
                 case "showfrom":
                     // "showfrom:fx,fy[,ms,name]": shows the overlay as if called from that point of
                     // the screen under the pointer (fractions from its top left, as a hot corner or

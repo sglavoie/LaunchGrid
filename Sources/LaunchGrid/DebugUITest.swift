@@ -102,7 +102,7 @@ enum DebugUITest {
         "movetopage", "titleedit", "autoadd", "windowsize", "addaction", "runaction",
         "neweditor", "editaction", "editorfill", "editorsave", "editorcancel",
         "stopaction", "runagain", "open", "review", "replacelayout",
-        "smenuhold", "focusmenuhold", "cmdheld",
+        "smenuhold", "focusmenuhold", "cmdheld", "age", "spring",
     ]
 
     /// How a run ended, as the snapshot's `lastRuns` says it: "exit:0", "signal:15",
@@ -172,6 +172,9 @@ enum DebugUITest {
             // The Keyboard Shortcuts panel; the IDs of what the ⌘ strip shows, [] when it's
             // hidden; and the keys the held menu's entries show, by title.
             "shortcutsShown": .bool(state.showingShortcuts),
+            // The Spring Cleaning panel, and what it offers, longest unused first.
+            "springCleaningShown": .bool(state.showingSpringCleaning),
+            "springOffered": .strings(state.cleaningCandidates.map(\.item.title)),
             "strip": .strings(state.commandHeld ? KeyShortcut.strip(KeyShortcut.Context.current(state)).map(\.id) : []),
             "menuKeys": .object(DebugScript.heldMenuKeys.mapValues { Value.string($0) }),
             "keyWindow": .bool(overlay.window?.isKeyWindow == true),

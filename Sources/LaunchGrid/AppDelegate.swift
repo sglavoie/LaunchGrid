@@ -674,6 +674,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(withTitle: String(localized: "Sort Everything…"), action: #selector(sortEverything), keyEquivalent: "").target = self
         menu.addItem(withTitle: String(localized: "Sort Everything by Colour…"), action: #selector(sortEverythingByColour), keyEquivalent: "").target = self
         menu.addItem(withTitle: String(localized: "New Action…"), action: #selector(newAction), keyEquivalent: "").target = self
+        menu.addItem(withTitle: String(localized: "Spring Cleaning…"), action: #selector(showSpringCleaning), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Save Grid File…"), action: #selector(saveGridFileFromMenu), keyEquivalent: "").target = self
         menu.addItem(withTitle: String(localized: "Load Grid File…"), action: #selector(loadGridFile as () -> Void), keyEquivalent: "").target = self
@@ -800,7 +801,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             gesturesChanged: { [weak self] in self?.gestures.apply() },
             pinchUnavailable: { [weak self] in self?.gestures.pinchUnavailable ?? false },
             requestPinchAccess: { [weak self] in self?.gestures.requestPinchAccess() },
-            showShortcuts: { [weak self] in self?.showShortcuts() }
+            showShortcuts: { [weak self] in self?.showShortcuts() },
+            showSpringCleaning: { [weak self] in self?.showSpringCleaning() }
         )
     }
 
@@ -882,6 +884,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard state.hasGridFile else { return showFirstRun() }
         overlay.show()
         state.showingShortcuts = true
+    }
+
+    /// The grid, with its Spring Cleaning panel up (the menu-bar and Dock menus, Settings).
+    @objc func showSpringCleaning() {
+        guard state.hasGridFile else { return showFirstRun() }
+        overlay.show()
+        state.showSpringCleaning()
     }
 
     // The App Store asks for both pages to be reachable from inside the app.

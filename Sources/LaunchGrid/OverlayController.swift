@@ -177,7 +177,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
     }
 
     func fileDragEntered(_ urls: [URL], at point: NSPoint) -> Bool {
-        guard isVisible, state.textEdit == nil, !state.showingShortcuts, !state.drag.active else { return false }
+        guard isVisible, state.textEdit == nil, !state.panelUp, !state.drag.active else { return false }
         state.beginFileDrag(urls)
         return fileDragMoved(to: point)
     }
@@ -261,7 +261,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         }
         commandHoldTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
-            guard let self, !Task.isCancelled, self.isVisible, self.state.textEdit == nil, !self.state.showingShortcuts,
+            guard let self, !Task.isCancelled, self.isVisible, self.state.textEdit == nil, !self.state.panelUp,
                   NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return }
             self.state.commandHeld = true
             self.state.noteTip(.holdCommand)
@@ -772,6 +772,27 @@ final class OverlayController: NSObject, NSWindowDelegate {
             }
             return nil
         }
+        // So has the Spring Cleaning panel: Esc closes it, Return puts the ticked items away.
+        if state.showingSpringCleaning {
+            let key = cmd ? Self.shortcutKey(event) : ""
+            if code == kVK_Escape {
+                state.showingSpringCleaning = false
+            } else if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
+                let ticked = state.cleaningTicked
+                if ticked.isEmpty { state.showingSpringCleaning = false } else { state.moveToAttic(ticked) }
+            } else if key == "w" || key == "h" {
+                hide()
+            } else if key == "q" {
+                NSApp.terminate(nil)
+            } else if key == "," {
+                state.showingSpringCleaning = false
+                state.onOpenSettings()
+            } else if key == "z" {
+                state.showingSpringCleaning = false
+                state.undo()
+            }
+            return nil
+        }
         // Mid-drag, only Esc (cancel) and ⌘1…9 (carry the items to a page) do anything, even
         // while an input method composes: committing would start a search under the drag.
         if state.drag.active && code != kVK_Escape {
@@ -1221,7 +1242,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         let ending = event.phase.contains(.ended) || event.phase.contains(.cancelled)
         // The rename card edits the page it opened on: don't turn pages behind it, nor behind
         // the Keyboard Shortcuts panel, whose own list scrolls.
-        guard let panel, event.window === panel, isVisible, !state.drag.active, state.textEdit == nil, !state.showingShortcuts else {
+        guard let panel, event.window === panel, isVisible, !state.drag.active, state.textEdit == nil, !state.panelUp else {
             // The rest of a gesture that was blocked doesn't turn pages once the block lifts.
             if !event.phase.isEmpty { swipeAbandoned = !ending }
             if ending, event.window === panel { settleSwipe() }
