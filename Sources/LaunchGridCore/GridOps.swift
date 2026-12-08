@@ -327,8 +327,8 @@ extension Grid {
     /// already in the attic and search-only actions stay where they are; pages the move empties
     /// go. Returns the attic's ID, or nil when nothing moved.
     @discardableResult
-    public mutating func moveToAttic(_ ids: [UUID], attic: UUID?, name: String) -> UUID? {
-        let attic = attic.flatMap { folder($0) == nil ? nil : $0 }
+    public mutating func moveToAttic(_ ids: [UUID], attic: UUID? = nil, name: String) -> UUID? {
+        let attic = (attic ?? atticFolderID).flatMap { folder($0) == nil ? nil : $0 }
         let moving = onPages(ids).filter { id in
             guard let item = item(id), item.folder == nil else { return false }
             return attic == nil || folder(containing: id)?.id != attic
@@ -336,6 +336,7 @@ extension Grid {
         guard !moving.isEmpty else { return nil }
         if let attic {
             removingEmptiedPages { $0.addToFolder(moving, folder: attic) }
+            atticFolderID = attic
             return attic
         }
         let folder = Folder(name: name, items: [])
@@ -347,6 +348,7 @@ extension Grid {
             filled.items = members
             g.appendAtEnd([.folder(filled)])
         }
+        atticFolderID = folder.id
         return folder.id
     }
 

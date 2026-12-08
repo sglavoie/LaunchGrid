@@ -153,7 +153,7 @@ public enum SpringCleaning {
         for (p, page) in grid.pages.enumerated() {
             for item in page.items {
                 if case .folder(let folder) = item {
-                    guard folder.id != attic else { continue }
+                    guard folder.id != (attic ?? grid.atticFolderID) else { continue }
                     for member in folder.items { consider(member.gridItem, page: p, folder: folder) }
                 } else {
                     consider(item, page: p, folder: nil)

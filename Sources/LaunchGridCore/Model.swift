@@ -12,6 +12,8 @@ public struct Grid: Codable, Equatable, Sendable {
     public internal(set) var rows: Int { didSet { rows = max(1, rows) } }
     public internal(set) var columns: Int { didSet { columns = max(1, columns) } }
     public var pages: [Page]
+    /// The folder Spring Cleaning puts items away in, even after it is renamed.
+    public var atticFolderID: UUID?
     /// Apps the user removed; the reconciler never re-adds these automatically. Holds bundle
     /// IDs (every copy) and, for a copy sharing its bundle ID with another, its path.
     public var removedBundleIDs: Set<String> = []
@@ -523,7 +525,7 @@ public struct InstalledApp: Equatable, Hashable, Sendable {
 // title) fall back to defaults so hand-edited or older files still load, and an entry that can't
 // be read (an app without a path) is skipped, not the whole file.
 extension Grid {
-    private enum CodingKeys: String, CodingKey { case version, hasCreatedLayout, rows, columns, pages, removedBundleIDs, recentlyPruned, hiddenActions }
+    private enum CodingKeys: String, CodingKey { case version, hasCreatedLayout, rows, columns, pages, atticFolderID, removedBundleIDs, recentlyPruned, hiddenActions }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -565,6 +567,7 @@ extension Grid {
         // GridStore reads the version first, also when written as text, and rejects bad ones.
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
         hasCreatedLayout = (try? c.decodeIfPresent(Bool.self, forKey: .hasCreatedLayout)) ?? false
+        atticFolderID = try? c.decode(UUID.self, forKey: .atticFolderID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -574,6 +577,7 @@ extension Grid {
         try c.encode(rows, forKey: .rows)
         try c.encode(columns, forKey: .columns)
         try c.encode(pages, forKey: .pages)
+        try c.encodeIfPresent(atticFolderID, forKey: .atticFolderID)
         // Sorted, so saving the same grid twice writes the same bytes.
         try c.encode(removedBundleIDs.sorted(), forKey: .removedBundleIDs)
         try c.encode(recentlyPruned, forKey: .recentlyPruned)

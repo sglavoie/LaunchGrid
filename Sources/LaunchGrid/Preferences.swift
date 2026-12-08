@@ -152,8 +152,6 @@ final class Preferences {
     var cleaningPeriod: SpringCleaning.Period { didSet { d.set(cleaningPeriod.rawValue, forKey: "cleaningPeriod") } }
     /// Tiles not used for a while slowly lose their colour (`SpringCleaning.fade`).
     var fadeUnused: Bool { didSet { d.set(fadeUnused, forKey: "fadeUnused") } }
-    /// The attic: the folder spring cleaning puts things away in, while it's there.
-    var atticFolderID: UUID? { didSet { d.set(atticFolderID?.uuidString, forKey: "atticFolderID") } }
     /// System Settings panes ("Bluetooth", "Displays") found by search, after the grid's items.
     var searchSettingsPanes: Bool { didSet { d.set(searchSettingsPanes, forKey: "searchSettingsPanes") } }
     /// A row of the apps opened most around this time of day, above the first page.
@@ -249,7 +247,6 @@ final class Preferences {
         keptFromCleaning = Set(d.stringArray(forKey: "keptFromCleaning") ?? [])
         cleaningPeriod = SpringCleaning.Period(rawValue: d.string(forKey: "cleaningPeriod") ?? "") ?? .threeMonths
         fadeUnused = d.bool(forKey: "fadeUnused")
-        atticFolderID = d.string(forKey: "atticFolderID").flatMap(UUID.init(uuidString:))
         searchSettingsPanes = d.bool(forKey: "searchSettingsPanes")
         showSuggestions = d.bool(forKey: "showSuggestions")
         showRecentDocuments = d.bool(forKey: "showRecentDocuments")
@@ -265,6 +262,13 @@ final class Preferences {
     private static func appearanceValue(_ value: Double, in range: ClosedRange<Double>, fallback: Double) -> Double {
         guard value.isFinite else { return fallback }
         return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    /// Older layouts kept the attic in defaults. Only carry it over if the folder belongs to this layout.
+    func legacyAtticID(for grid: Grid) -> UUID? {
+        guard grid.atticFolderID == nil, let id = d.string(forKey: "atticFolderID").flatMap(UUID.init(uuidString:)),
+              grid.folder(id) != nil || grid.recentlyPruned.contains(where: { $0.folderID == id }) else { return nil }
+        return id
     }
 
     /// The shortcut, as `hotkeyWarningDismissed` keeps it.

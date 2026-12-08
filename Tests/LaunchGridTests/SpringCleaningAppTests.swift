@@ -89,6 +89,42 @@ import Testing
         #expect(state.cleaningCandidates.count == 3)
     }
 
+    @Test func loadingSavedLayoutRestoresItsAttic() throws {
+        let (state, _) = aged(["Calculator", "Notes"], days: 100)
+        let calculator = id(state, "Calculator"), notes = id(state, "Notes")
+        state.moveToAttic([calculator])
+        let attic = try #require(state.attic)
+        let saved = try GridStore.encode(state.grid)
+        state.undo()
+
+        state.replaceGrid(try GridStore.decode(saved))
+
+        #expect(state.attic?.id == attic.id)
+        #expect(state.cleaningTicked == [notes])
+        state.moveToAttic([notes])
+        #expect(state.grid.folder(attic.id)?.itemIDs == [calculator, notes])
+    }
+
+    @Test func upgradesTheMatchingAtticFromOlderLayouts() throws {
+        let defaults = UserDefaults(suiteName: TempDir.suiteName(for: TempDir.url))!
+        let store = GridStore(url: TempDir.url.appendingPathComponent("grid.json"))
+        let app = AppRef(bundleID: "com.test.Notes", path: "/Applications/Notes.app", name: "Notes")
+        let folder = Folder(name: "Storage", apps: [app])
+        let legacy = Grid(pages: [Page(items: [.folder(folder)])])
+        defaults.set(folder.id.uuidString, forKey: "atticFolderID")
+        try store.save(legacy)
+
+        let state = AppState(prefs: Preferences(defaults: defaults), store: store)
+        #expect(state.attic?.id == folder.id)
+        #expect(state.saveNow())
+        #expect(try store.load().atticFolderID == folder.id)
+
+        state.replaceGrid(Grid(pages: [Page(items: [.folder(Folder(name: "Storage", apps: [app]))])]))
+        #expect(state.grid.atticFolderID == nil)
+        state.replaceGrid(legacy)
+        #expect(state.attic?.id == folder.id)
+    }
+
     @Test func undoAndRedoRestoreTheCorrespondingAttic() throws {
         let (state, _) = aged(["Calculator"], days: 100)
         state.moveToAttic(state.cleaningTicked)

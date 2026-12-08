@@ -102,11 +102,9 @@ final class AppState {
     /// be left out, to tell the person once.
     @ObservationIgnored var recoveryNotice: (title: String, message: String, file: URL)?
 
-    private typealias LayoutSnapshot = (grid: Grid, atticFolderID: UUID?)
-    @ObservationIgnored private var undoStack: [LayoutSnapshot] = []
-    @ObservationIgnored private var redoStack: [LayoutSnapshot] = []
-    private var currentSnapshot: LayoutSnapshot { (grid, prefs.atticFolderID) }
-    private var historyGrids: [Grid] { undoStack.map(\.grid) + redoStack.map(\.grid) }
+    @ObservationIgnored private var undoStack: [Grid] = []
+    @ObservationIgnored private var redoStack: [Grid] = []
+    private var historyGrids: [Grid] { undoStack + redoStack }
     private(set) var canUndo = false
     private(set) var canRedo = false
     static let undoLimit = 50
@@ -470,6 +468,10 @@ final class AppState {
         hasGridFile = hasLayout
         if hasLayout { loaded?.hasCreatedLayout = true }
         grid = loaded ?? Grid()
+        if let legacy = prefs.legacyAtticID(for: grid) {
+            grid.atticFolderID = legacy
+            savedGeneration = gridGeneration &- 1
+        }
         if hasLayout && !prefs.firstsSeen.contains(Self.firstsChecked) { noteFirstsAlreadyHad() }
         if skipped > 0 { keepPartlyReadFile(skipped: skipped) }
         // The unreadable file is gone: write the restored layout back before anything else
@@ -519,7 +521,7 @@ final class AppState {
         var g = grid
         change(&g)
         guard g != grid else { return }
-        undoStack.append(currentSnapshot)
+        undoStack.append(grid)
         if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
         redoStack.removeAll()
         let old = grid
@@ -533,6 +535,7 @@ final class AppState {
     func replaceGrid(_ new: Grid, keepingActions: Bool = false) {
         var new = new
         new.hasCreatedLayout = true
+        if let legacy = prefs.legacyAtticID(for: new) { new.atticFolderID = legacy }
         // A loaded file can reuse the same IDs. Close against the old layout so its
         // folder selection cannot survive out of sight in the replacement.
         if openFolderID != nil { closeFolder() }
@@ -585,21 +588,20 @@ final class AppState {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(currentSnapshot)
+        redoStack.append(grid)
         restore(previous)
         tourDid(.undid)
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(currentSnapshot)
+        undoStack.append(grid)
         restore(next)
     }
 
-    private func restore(_ snapshot: LayoutSnapshot) {
+    private func restore(_ snapshot: Grid) {
         let old = grid
-        grid = snapshot.grid
-        if prefs.atticFolderID != snapshot.atticFolderID { prefs.atticFolderID = snapshot.atticFolderID }
+        grid = snapshot
         afterChange(from: old)
         showChange(from: old)
         // The snapshot predates later scans; bring it up to date with the disk.
@@ -1747,8 +1749,8 @@ final class AppState {
         // An app that moved away leaves its old path empty. One showing up there later is new
         // (the app renamed back), not a copy that was there beside it all along.
         everInstalled.subtract(moves.keys.filter { installedByPath[$0] == nil })
-        for i in undoStack.indices { undoStack[i].grid.followMoves(moves) }
-        for i in redoStack.indices { redoStack[i].grid.followMoves(moves) }
+        for i in undoStack.indices { undoStack[i].followMoves(moves) }
+        for i in redoStack.indices { redoStack[i].followMoves(moves) }
     }
 
     /// Finds moves of apps absent from the live layout using the same copy matching as

@@ -59,7 +59,7 @@ extension AppState {
     /// use, however long ago they were opened.
     var cleaningCandidates: [SpringCleaning.Candidate] {
         SpringCleaning.candidates(in: grid, lastUse: prefs.lastUse, kept: prefs.keptFromCleaning,
-                                  attic: prefs.atticFolderID, period: prefs.cleaningPeriod.interval, now: clock())
+                                  period: prefs.cleaningPeriod.interval, now: clock())
             .filter { candidate in
                 if case .app(let app) = candidate.item { return !isRunning(app) }
                 return true
@@ -67,7 +67,7 @@ extension AppState {
     }
 
     /// The attic, while it's on the grid.
-    var attic: Folder? { prefs.atticFolderID.flatMap { grid.folder($0) } }
+    var attic: Folder? { grid.atticFolderID.flatMap { grid.folder($0) } }
 
     /// Opens the Spring Cleaning panel over the grid, closing what would sit over it, with
     /// every row ticked.
@@ -87,13 +87,11 @@ extension AppState {
     /// Puts items away in the attic, one undo step, and goes to its page to show where they went.
     func moveToAttic(_ ids: [UUID]) {
         let name = String(localized: "Attic")
-        let current = prefs.atticFolderID
         var atticID: UUID?
         withAnimation(isShown ? Self.dragMotion(.spring(response: 0.38, dampingFraction: 0.84)) : nil) {
-            apply { g in g.removingEmptiedPages { atticID = $0.moveToAttic(ids, attic: current, name: name) } }
+            apply { atticID = $0.moveToAttic(ids, name: name) }
         }
         guard let atticID, let folder = grid.folder(atticID) else { return }
-        prefs.atticFolderID = atticID
         selection.subtract(ids)
         showingSpringCleaning = false
         if query.isEmpty, let location = grid.locate(atticID) { goToPage(location.page) }
