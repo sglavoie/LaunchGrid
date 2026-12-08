@@ -131,13 +131,6 @@ enum RecentDocuments {
         }
         return out
     }
-
-    /// Opens `url` with the app at `appPath`, as choosing it from the app's Dock menu does.
-    static func open(_ url: URL, withAppAt appPath: String) {
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: appPath), configuration: config)
-    }
 }
 
 // MARK: - Dock badges
@@ -258,12 +251,22 @@ extension AppState {
         return RecentDocuments.urls(forAppAt: app.path, bundleID: app.bundleID)
     }
 
-    /// Opens one of `app`'s recent documents with it, and gets out of the way as opening the
-    /// app does.
-    func openRecent(_ url: URL, with app: AppRef) {
+    /// Opens a recent document with its app, behind the grid when the grid stays up.
+    @discardableResult
+    func openRecent(_ url: URL, with app: AppRef) -> Task<Void, Never> {
         recordUse(.app(app))
-        RecentDocuments.open(url, withAppAt: app.path)
-        if prefs.hideAfterLaunch { onHide() }
+        let hides = prefs.hideAfterLaunch
+        if hides { onHide() }
+        return Task {
+            do {
+                let running = try await actionRunner.perform(.openFile(path: url.path, appPath: app.path), activates: hides)
+                if !hides, let running { onLaunchedBehind(running) }
+            } catch {
+                guard !Launcher.isUserCancel(error) else { return }
+                let title = String(localized: "Could not open \(url.lastPathComponent)")
+                if isShown { showToast("\(title): \(error.localizedDescription)") } else { onError(title, error.localizedDescription) }
+            }
+        }
     }
 }
 

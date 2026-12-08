@@ -1,10 +1,36 @@
-import Foundation
+import AppKit
 import Testing
 @testable import LaunchGrid
 @testable import LaunchGridCore
 
 /// Folders sized to their apps, Dock badges on folders and the kinds of document an app opens.
 @MainActor @Suite(.tempDir) struct AliveTests {
+    @Test(arguments: [false, true])
+    func openingARecentDocumentRespectsHideAfterLaunch(_ hides: Bool) async throws {
+        let state = makeState(["Viewer"])
+        let app = try #require(state.grid.allApps.first)
+        let document = TempDir.url.appendingPathComponent("Notes.rtf")
+        state.prefs.hideAfterLaunch = hides
+        var didHide = false
+        state.onHide = { didHide = true }
+        var openedBehind: NSRunningApplication?
+        state.onLaunchedBehind = { openedBehind = $0 }
+        var activates: Bool?
+        state.actionRunner.system.exists = { _ in true }
+        state.actionRunner.system.openWith = { file, application, config in
+            #expect(file == document)
+            #expect(application.path == app.path)
+            activates = config.activates
+            return .current
+        }
+
+        await state.openRecent(document, with: app).value
+
+        #expect(activates == hides)
+        #expect(didHide == hides)
+        #expect(openedBehind == (hides ? nil : NSRunningApplication.current))
+    }
+
     @Test func aFolderShowsAsManyColumnsAsItsAppsUpToTheGrids() {
         let grid = Grid(rows: 5, columns: 7)
         #expect(FolderLayout.columns(apps: 1, grid: grid) == 1)
