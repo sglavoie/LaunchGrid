@@ -49,6 +49,23 @@ import Testing
         #expect(last.mark(for: key(b)) == nil)
     }
 
+    @Test(arguments: [2, 32]) func returningAppStartsFreshDespiteOldLaunchHistory(daysAway: Int) {
+        let app = app("A")
+        let keys: Set = [key(app)]
+        var usage = Usage()
+        usage.record(.app(app), at: start.addingTimeInterval(-40 * day))
+        var last = LastUse()
+        last.track(keys, usage: usage, at: start)
+        last.track([], usage: usage, at: start)
+
+        let returned = start.addingTimeInterval(Double(daysAway) * day)
+        last.track([], usage: usage, at: returned)
+        last = LastUse(propertyList: last.propertyList)
+        last.track(keys, usage: usage, at: returned)
+
+        #expect(last.mark(for: key(app)) == .init(at: returned.timeIntervalSinceReferenceDate, used: false))
+    }
+
     @Test func aUseWithinTheHourIsNotWrittenAgain() {
         let a = app("A")
         var last = LastUse()

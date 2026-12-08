@@ -33,21 +33,25 @@ public struct LastUse: Equatable, Sendable {
     public static let forgetAfter: TimeInterval = 30 * 24 * 3600
 
     public private(set) var marks: [String: Mark]
+    private var hasTrackedLayout: Bool
 
     public init(marks: [String: Mark] = [:]) {
         self.marks = marks
+        hasTrackedLayout = !marks.isEmpty
     }
 
     public func mark(for key: String) -> Mark? { marks[key] }
 
-    /// Starts counting for keys not yet marked, from `date` or, for what LaunchGrid opened
-    /// earlier, from that open (`usage`). Keys no longer in `keys` are marked away, and forgotten
+    /// Starts counting for new keys from `date`. The first tracked layout can use earlier
+    /// opens from `usage`. Keys no longer in `keys` are marked away, and forgotten
     /// after `forgetAfter`; one back within `returnAfter` carries on where it was, as after an
     /// undo, and one back later starts again. Returns whether anything changed.
     @discardableResult
     public mutating func track(_ keys: Set<String>, usage: Usage = Usage(), at date: Date = Date()) -> Bool {
         let before = marks
         let now = date.timeIntervalSinceReferenceDate
+        let firstLayout = !hasTrackedLayout
+        hasTrackedLayout = true
         for (key, mark) in marks {
             if keys.contains(key) {
                 guard let away = mark.away else { continue }
@@ -63,13 +67,13 @@ public struct LastUse: Equatable, Sendable {
             }
         }
         for key in keys where marks[key] == nil {
-            if let opened = usage.entries[key], opened.at <= now {
+            if firstLayout, let opened = usage.entries[key], opened.at <= now {
                 marks[key] = Mark(at: opened.at, used: true)
             } else {
                 marks[key] = Mark(at: now, used: false)
             }
         }
-        return marks != before
+        return firstLayout || marks != before
     }
 
     /// Notes the keys as used at `date`. A key already used within `step` is left as it is.
@@ -101,6 +105,8 @@ public struct LastUse: Equatable, Sendable {
             marks[key] = Mark(at: list[0], used: list[1] != 0, away: list.count == 3 ? list[2] : nil)
         }
         self.marks = marks
+        // An empty saved dictionary also means tracking started: all its items can age out.
+        hasTrackedLayout = propertyList is [String: Any]
     }
 }
 
