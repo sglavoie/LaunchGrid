@@ -110,17 +110,32 @@ import Testing
         #expect(state.cleaningCandidates.isEmpty)
     }
 
+    private func key(_ code: Int, _ text: String, modifiers: NSEvent.ModifierFlags = [], isARepeat: Bool = false) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                     timestamp: 0, windowNumber: 0, context: nil, characters: text,
+                                     charactersIgnoringModifiers: text, isARepeat: isARepeat, keyCode: UInt16(code)))
+    }
+
+    @Test(arguments: [kVK_Return, kVK_ANSI_KeypadEnter])
+    func puttingItemsAwayRequiresAFreshReturn(_ code: Int) throws {
+        let (state, _) = aged(["A", "B"], days: 100)
+        let overlay = OverlayController(state: state)
+        let original = state.grid
+        state.perform(.springCleaning)
+
+        #expect(overlay.handleSpringCleaningKey(try key(code, "\r", isARepeat: true)) == nil)
+        #expect(state.showingSpringCleaning)
+        #expect(state.grid == original)
+
+        #expect(overlay.handleSpringCleaningKey(try key(code, "\r")) == nil)
+        #expect(!state.showingSpringCleaning)
+        #expect(state.attic?.apps.map(\.name) == ["A", "B"])
+    }
+
     @Test func springCleaningForwardsControlKeysWithoutTypingIntoSearch() throws {
         let state = makeState(["A"])
         let overlay = OverlayController(state: state)
         state.showSpringCleaning()
-
-        func key(_ code: Int, _ text: String, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
-            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
-                                         timestamp: 0, windowNumber: 0, context: nil, characters: text,
-                                         charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code)))
-        }
-
         for event in [try key(kVK_Tab, "\t"), try key(kVK_Tab, "\t", modifiers: .shift), try key(kVK_Space, " ")] {
             #expect(overlay.handleSpringCleaningKey(event) === event)
         }

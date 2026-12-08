@@ -743,6 +743,8 @@ final class OverlayController: NSObject, NSWindowDelegate {
         if code == kVK_Escape {
             state.showingSpringCleaning = false
         } else if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
+            // Holding Return on the search result mustn't also confirm Put Away.
+            guard !event.isARepeat else { return nil }
             let ticked = state.cleaningTicked
             if ticked.isEmpty { state.showingSpringCleaning = false } else { state.moveToAttic(ticked) }
         } else if key == "w" || key == "h" {
