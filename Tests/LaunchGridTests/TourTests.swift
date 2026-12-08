@@ -32,6 +32,8 @@ import Testing
 
     @Test(.timeLimit(.minutes(1))) func eachStepFinishesOnItsOwnEventAndTheLastEndsTheTour() async {
         let state = makeState(["Alpha"])
+        state.newPage()
+        let beforeSort = state.grid
         state.isShown = true
         state.startTour()
         #expect(state.tourStep == .fly)
@@ -42,9 +44,12 @@ import Testing
         #expect(state.tourStep == .answer)
         state.advanceTour()
         #expect(state.tourStep == .sort)
-        state.tourDid(.sorted)
+        state.sortEverythingByColour()
         await waitFor { state.tourStep == .undo }
-        state.tourDid(.undid)
+        #expect(state.tourStep == .undo)
+        #expect(state.grid != beforeSort)
+        state.undo()
+        #expect(state.grid == beforeSort)
         await waitFor { state.tourStep == .command }
         #expect(state.tourStep == .command)
         state.commandHeld = true
@@ -52,6 +57,39 @@ import Testing
         await waitFor { state.tourStep == nil }
         #expect(state.tourStep == nil)
         #expect(state.toastSparkles)
+    }
+
+    @Test func skippingTheSortSkipsUndoAndKeepsTheEarlierPageEdit() {
+        let state = makeState(["Alpha"])
+        let original = state.grid
+        state.newPage()
+        let edited = state.grid
+
+        state.startTour()
+        state.advanceTour() // Fly
+        state.advanceTour() // Answer
+        #expect(state.tourStep == .sort)
+        state.advanceTour() // Next on Sort
+
+        #expect(state.tourStep == .command)
+        #expect(state.grid == edited)
+        state.undo()
+        #expect(state.grid == original)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func sortingAnAlreadySortedPageSkipsUndo() async {
+        let state = makeState(["Alpha"])
+        let tile = state.grid.pages[0].items[0]
+        state.apply { $0.rename(tile.id, to: "Renamed") }
+        state.startTour()
+        state.advanceTour()
+        state.advanceTour()
+
+        state.sortEverythingByColour()
+        await waitFor { state.tourStep != .sort }
+        #expect(state.tourStep == .command)
+        #expect(!state.toastUndoable)
+        #expect(state.grid.item(tile.id)?.title == "Renamed")
     }
 
     @Test func skippingEndsItAndClearsItsExample() {

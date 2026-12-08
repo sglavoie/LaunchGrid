@@ -2344,9 +2344,10 @@ final class AppState {
     /// Applies a sort of every page from the first page: with the grid up, the tiles there move
     /// in a wave (`sortWave`), once the page has turned back to the first if it had to. `done`
     /// follows the change (at once, unless it waits for that turn).
-    private func sortWithWave(_ change: @escaping (inout Grid) -> Void, done: @escaping () -> Void) {
+    private func sortWithWave(_ change: @escaping (inout Grid) -> Void, done: @escaping (Bool) -> Void) {
         let animate = isShown && !Motion.reduced
         let perform = { [self] in
+            let before = gridGeneration
             if animate {
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
                     sortWave &+= 1
@@ -2356,7 +2357,7 @@ final class AppState {
                 apply(change)
             }
             goToPage(0)
-            done()
+            done(gridGeneration != before)
         }
         guard animate && currentPage != 0 else { return perform() }
         goToPage(0)
@@ -2369,7 +2370,7 @@ final class AppState {
     func sortEverything() {
         bringPageForward()
         let hadTitles = grid.pages.contains { $0.title != nil }
-        sortWithWave({ [folders = prefs.folderPlacement] in $0.sortEverything(folders: folders) }) { [self] in
+        sortWithWave({ [folders = prefs.folderPlacement] in $0.sortEverything(folders: folders) }) { [self] _ in
             // Re-flowing makes page titles meaningless, so they go; say so. Every app may have
             // moved: say how to get them back either way.
             showToast(hadTitles ? String(localized: "Sorted; page titles were cleared — ⌘Z to undo")
@@ -2385,7 +2386,11 @@ final class AppState {
             await drawIconsForColour(grid.pages.flatMap(\.items))
             bringPageForward()
             let hadTitles = grid.pages.contains { $0.title != nil }
-            sortWithWave({ [folders = prefs.folderPlacement] in $0.sortEverythingByColour(folders: folders, hue: { $0.colourHue }) }) { [self] in
+            sortWithWave({ [folders = prefs.folderPlacement] in $0.sortEverythingByColour(folders: folders, hue: { $0.colourHue }) }) { [self] changed in
+                guard changed else {
+                    if tourStep == .sort { advanceTour() }
+                    return
+                }
                 showToast(hadTitles ? String(localized: "Sorted by colour; page titles were cleared — ⌘Z to undo")
                           : String(localized: "Sorted by colour — ⌘Z to undo"), undoable: true)
                 tourDid(.sorted)

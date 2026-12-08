@@ -63,8 +63,10 @@ extension AppState {
     }
 
     /// Next, or a step done: on to the step after it. Past the last, a sparkle to finish.
-    func advanceTour() {
+    func advanceTour(after event: TourEvent? = nil) {
         guard let step = tourStep else { return }
+        // Next skips the sort, so there is no tour edit to put back.
+        if step == .sort && event != .sorted { return goTo(.command) }
         guard let next = TourStep(rawValue: step.rawValue + 1) else {
             endTour()
             showToast(String(localized: "You're all set. Just type to find anything."), sparkles: true)
@@ -93,7 +95,7 @@ extension AppState {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(step == .command ? 0.4 : 0.9))
             guard let self, self.tourStep == step else { return }
-            self.advanceTour()
+            self.advanceTour(after: event)
         }
     }
 
