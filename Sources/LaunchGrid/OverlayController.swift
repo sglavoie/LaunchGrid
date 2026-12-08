@@ -772,6 +772,10 @@ final class OverlayController: NSObject, NSWindowDelegate {
             return event
         }
         guard let panel, event.window === panel, isVisible else { return event }
+        return handleOverlayKey(event, in: panel)
+    }
+
+    func handleOverlayKey(_ event: NSEvent, in panel: NSWindow) -> NSEvent? {
         // A key pressed with ⌘ held is a shortcut, not a look at them.
         commandHoldChanged(alone: false)
         // Let the inline text editor have its keys.
@@ -822,6 +826,8 @@ final class OverlayController: NSObject, NSWindowDelegate {
             else { hide() }
             return nil
         case kVK_Return, kVK_ANSI_KeypadEnter:
+            // A Return held through a panel's dismissal mustn't activate the item beneath it.
+            guard !event.isARepeat else { return nil }
             if mods == .command {
                 // Show in Finder, as in Spotlight.
                 if let item = focusedOrFirstItem { state.showInFinder(item) }

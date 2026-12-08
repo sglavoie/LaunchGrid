@@ -168,6 +168,23 @@ import Testing
         #expect(state.attic?.apps.map(\.name) == ["A", "B"])
     }
 
+    @Test(arguments: [kVK_Return, kVK_ANSI_KeypadEnter])
+    func holdingReturnAfterDismissalLeavesTheSearchResultAlone(_ code: Int) throws {
+        let state = makeState()
+        let overlay = OverlayController(state: state)
+        let panel = NSPanel()
+        state.query = "Keyboard Shortcuts"
+        state.showSpringCleaning()
+
+        _ = overlay.handleOverlayKey(try key(code, "\r"), in: panel)
+        #expect(!state.showingSpringCleaning)
+        _ = overlay.handleOverlayKey(try key(code, "\r", isARepeat: true), in: panel)
+        try #require(!state.showingShortcuts)
+
+        _ = overlay.handleOverlayKey(try key(code, "\r"), in: panel)
+        #expect(state.showingShortcuts)
+    }
+
     @Test func springCleaningForwardsControlKeysWithoutTypingIntoSearch() throws {
         let state = makeState(["A"])
         let overlay = OverlayController(state: state)
