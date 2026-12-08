@@ -788,8 +788,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
                 state.showingSpringCleaning = false
                 state.onOpenSettings()
             } else if key == "z" {
-                state.showingSpringCleaning = false
-                state.undo()
+                state.handleUndoShortcut(mods)
             }
             return nil
         }
@@ -901,7 +900,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         if cmd {
             let key = Self.shortcutKey(event)
             switch key {
-            case "z": mods.contains(.shift) ? state.redo() : state.undo()
+            case "z": state.handleUndoShortcut(mods)
             case "e": state.editing.toggle()
             // Get Info, as in Finder: the focused action's editor.
             case "i": if let id = focusedID, state.grid.item(id)?.action != nil { state.editAction(id) }

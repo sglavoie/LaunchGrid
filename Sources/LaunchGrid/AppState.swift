@@ -575,6 +575,11 @@ final class AppState {
         return new
     }
 
+    func handleUndoShortcut(_ modifiers: NSEvent.ModifierFlags) {
+        showingSpringCleaning = false
+        modifiers.contains(.shift) ? redo() : undo()
+    }
+
     func undo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(grid)

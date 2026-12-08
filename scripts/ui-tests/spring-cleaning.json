@@ -32,6 +32,11 @@
     {"run": "keys:cmd+z@6"},
     {"expect": {"pages": [["Tools", "Delta", "Echo"]], "folders": {"Tools": ["Alpha", "Beta"]},
                 "springOffered": ["Alpha", "Beta", "Delta", "Echo"]}},
+    {"run": "pagemenuhold"},
+    {"run": "menurun:Spring Cleaning…"},
+    {"expect": {"springCleaningShown": true}},
+    {"run": "keys:cmd+shift+z@6"},
+    {"expect": {"springCleaningShown": false, "pages": [["Delta", "Attic"]], "folders": {"Attic": ["Alpha", "Beta", "Echo"]}}},
     {"run": "hide"},
     {"expect": {"shown": false, "springCleaningShown": false}}
   ]

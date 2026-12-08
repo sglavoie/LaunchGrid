@@ -88,6 +88,20 @@ import Testing
         #expect(state.cleaningCandidates.count == 3)
     }
 
+    @Test func redoShortcutInSpringCleaningRestoresTheUndonePage() {
+        let state = makeState(["A"])
+        state.newPage()
+        state.newPage()
+        let pages = state.grid.pages
+        state.undo()
+        state.showSpringCleaning()
+
+        state.handleUndoShortcut([.command, .shift])
+
+        #expect(!state.showingSpringCleaning)
+        #expect(state.grid.pages == pages)
+    }
+
     @Test func removingFromThePanelRemovesAsDeleteDoes() {
         let (state, _) = aged(["A", "B"], days: 100)
         state.showSpringCleaning()
