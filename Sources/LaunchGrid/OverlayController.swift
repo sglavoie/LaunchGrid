@@ -732,6 +732,32 @@ final class OverlayController: NSObject, NSWindowDelegate {
         } as Any)
     }
 
+    /// Tab moves between the panel's controls and Space activates the focused control.
+    func handleSpringCleaningKey(_ event: NSEvent) -> NSEvent? {
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let code = Int(event.keyCode)
+        if code == kVK_Tab && (mods.isEmpty || mods == .shift) || code == kVK_Space && mods.isEmpty {
+            return event
+        }
+        let key = mods.contains(.command) ? Self.shortcutKey(event) : ""
+        if code == kVK_Escape {
+            state.showingSpringCleaning = false
+        } else if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
+            let ticked = state.cleaningTicked
+            if ticked.isEmpty { state.showingSpringCleaning = false } else { state.moveToAttic(ticked) }
+        } else if key == "w" || key == "h" {
+            hide()
+        } else if key == "q" {
+            NSApp.terminate(nil)
+        } else if key == "," {
+            state.showingSpringCleaning = false
+            state.onOpenSettings()
+        } else if key == "z" {
+            state.handleUndoShortcut(mods)
+        }
+        return nil
+    }
+
     private func handleKey(_ event: NSEvent) -> NSEvent? {
         // Quick Look's panel: Space or ⌘Y closes it, as in Finder (Esc it handles itself).
         if let ql = event.window as? QLPreviewPanel, isVisible {
@@ -772,26 +798,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
             }
             return nil
         }
-        // So has the Spring Cleaning panel: Esc closes it, Return puts the ticked items away.
-        if state.showingSpringCleaning {
-            let key = cmd ? Self.shortcutKey(event) : ""
-            if code == kVK_Escape {
-                state.showingSpringCleaning = false
-            } else if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
-                let ticked = state.cleaningTicked
-                if ticked.isEmpty { state.showingSpringCleaning = false } else { state.moveToAttic(ticked) }
-            } else if key == "w" || key == "h" {
-                hide()
-            } else if key == "q" {
-                NSApp.terminate(nil)
-            } else if key == "," {
-                state.showingSpringCleaning = false
-                state.onOpenSettings()
-            } else if key == "z" {
-                state.handleUndoShortcut(mods)
-            }
-            return nil
-        }
+        if state.showingSpringCleaning { return handleSpringCleaningKey(event) }
         // Mid-drag, only Esc (cancel) and ⌘1…9 (carry the items to a page) do anything, even
         // while an input method composes: committing would start a search under the drag.
         if state.drag.active && code != kVK_Escape {

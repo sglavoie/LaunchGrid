@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import LaunchGrid
@@ -107,6 +108,25 @@ import Testing
         state.redo()
         #expect(state.attic?.id == replacement.id)
         #expect(state.cleaningCandidates.isEmpty)
+    }
+
+    @Test func springCleaningForwardsControlKeysWithoutTypingIntoSearch() throws {
+        let state = makeState(["A"])
+        let overlay = OverlayController(state: state)
+        state.showSpringCleaning()
+
+        func key(_ code: Int, _ text: String, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                         timestamp: 0, windowNumber: 0, context: nil, characters: text,
+                                         charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(code)))
+        }
+
+        for event in [try key(kVK_Tab, "\t"), try key(kVK_Tab, "\t", modifiers: .shift), try key(kVK_Space, " ")] {
+            #expect(overlay.handleSpringCleaningKey(event) === event)
+        }
+        #expect(overlay.handleSpringCleaningKey(try key(kVK_ANSI_A, "a")) == nil)
+        #expect(state.query.isEmpty)
+        #expect(state.showingSpringCleaning)
     }
 
     @Test func redoShortcutInSpringCleaningRestoresTheUndonePage() {

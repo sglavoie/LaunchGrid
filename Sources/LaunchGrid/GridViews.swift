@@ -58,6 +58,7 @@ struct GridRootView: View {
             // the ones behind its glass. Reduce Transparency already makes the glass opaque.
             .blur(radius: folderModal && !reduceTransparency ? 14 : 0)
             .animation(state.isShown ? .easeOut(duration: 0.25) : nil, value: folderModal)
+            .disabled(state.showingSpringCleaning)
             .accessibilityHidden(folderModal || editModal)
 
             ZStack {
@@ -102,6 +103,7 @@ struct GridRootView: View {
 
             // Only its Undo button takes clicks; the rest goes to the grid beneath.
             ToastLayer()
+                .disabled(state.showingSpringCleaning)
                 .allowsHitTesting(state.toastUndoable)
 
             TourLayer()
