@@ -102,8 +102,11 @@ final class AppState {
     /// be left out, to tell the person once.
     @ObservationIgnored var recoveryNotice: (title: String, message: String, file: URL)?
 
-    @ObservationIgnored private var undoStack: [Grid] = []
-    @ObservationIgnored private var redoStack: [Grid] = []
+    private typealias LayoutSnapshot = (grid: Grid, atticFolderID: UUID?)
+    @ObservationIgnored private var undoStack: [LayoutSnapshot] = []
+    @ObservationIgnored private var redoStack: [LayoutSnapshot] = []
+    private var currentSnapshot: LayoutSnapshot { (grid, prefs.atticFolderID) }
+    private var historyGrids: [Grid] { undoStack.map(\.grid) + redoStack.map(\.grid) }
     private(set) var canUndo = false
     private(set) var canRedo = false
     static let undoLimit = 50
@@ -516,7 +519,7 @@ final class AppState {
         var g = grid
         change(&g)
         guard g != grid else { return }
-        undoStack.append(grid)
+        undoStack.append(currentSnapshot)
         if undoStack.count > Self.undoLimit { undoStack.removeFirst() }
         redoStack.removeAll()
         let old = grid
@@ -582,23 +585,24 @@ final class AppState {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(grid)
-        let old = grid
-        grid = previous
-        afterChange(from: old)
-        showChange(from: old)
-        // The snapshot predates later scans; bring it up to date with the disk.
-        reconcile()
+        redoStack.append(currentSnapshot)
+        restore(previous)
         tourDid(.undid)
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(grid)
+        undoStack.append(currentSnapshot)
+        restore(next)
+    }
+
+    private func restore(_ snapshot: LayoutSnapshot) {
         let old = grid
-        grid = next
+        grid = snapshot.grid
+        if prefs.atticFolderID != snapshot.atticFolderID { prefs.atticFolderID = snapshot.atticFolderID }
         afterChange(from: old)
         showChange(from: old)
+        // The snapshot predates later scans; bring it up to date with the disk.
         reconcile()
     }
 
@@ -878,7 +882,7 @@ final class AppState {
     var appPathsInUse: Set<String> {
         let now = Date()
         var paths = Set(movesAfterDrag.flatMap(\.values))
-        for g in [grid] + undoStack + redoStack {
+        for g in [grid] + historyGrids {
             paths.formUnion(g.allApps.map(\.path))
             let recent = g.recentlyPruned.filter { Reconciler.isRecent($0.prunedAt, now: now) }
             paths.formUnion(recent.map(\.app.path))
@@ -896,7 +900,7 @@ final class AppState {
     /// folder full of grid apps can still be removed.
     var actionPathsInUse: Set<String> {
         var paths = actionEditor?.pickedPaths ?? []
-        for g in [grid] + undoStack + redoStack {
+        for g in [grid] + historyGrids {
             for action in g.allActions {
                 if case .openFile(let path, let appPath) = action.kind {
                     paths.insert(path)
@@ -1046,7 +1050,7 @@ final class AppState {
     /// Paths of grid apps, recently pruned ones, and path-based exclusions. Exclusions
     /// need disk checks too before following a change in capitalization.
     private func outsideCandidates(includingHistory: Bool = false) -> [String] {
-        let grids = includingHistory ? [grid] + undoStack + redoStack : [grid]
+        let grids = includingHistory ? [grid] + historyGrids : [grid]
         let recent = grids.flatMap(\.recentlyPruned).filter { Reconciler.isRecent($0.prunedAt, now: Date()) }
         var seen = Set<String>()
         let paths = (grids.flatMap(\.allApps) + recent.map(\.app)).filter { !isSelf($0.bundleID) }.map(\.path)
@@ -1743,8 +1747,8 @@ final class AppState {
         // An app that moved away leaves its old path empty. One showing up there later is new
         // (the app renamed back), not a copy that was there beside it all along.
         everInstalled.subtract(moves.keys.filter { installedByPath[$0] == nil })
-        for i in undoStack.indices { undoStack[i].followMoves(moves) }
-        for i in redoStack.indices { redoStack[i].followMoves(moves) }
+        for i in undoStack.indices { undoStack[i].grid.followMoves(moves) }
+        for i in redoStack.indices { redoStack[i].grid.followMoves(moves) }
     }
 
     /// Finds moves of apps absent from the live layout using the same copy matching as
@@ -1755,7 +1759,7 @@ final class AppState {
         let live = grid.allApps + grid.recentlyPruned.map(\.app)
         let owned = Set(live.map(\.path)).union(live.compactMap { pathAliases[$0.path] })
         var destinations: [String: Set<String>] = [:]
-        for snapshot in undoStack + redoStack {
+        for snapshot in historyGrids {
             var refreshed = snapshot
             _ = Reconciler.reconcile(&refreshed, installed: installed, autoAdd: false, pruneMissing: false,
                                       isReachable: isReachable, pathExists: pathExists, aliases: pathAliases,

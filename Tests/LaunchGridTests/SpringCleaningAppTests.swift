@@ -88,6 +88,27 @@ import Testing
         #expect(state.cleaningCandidates.count == 3)
     }
 
+    @Test func undoAndRedoRestoreTheCorrespondingAttic() throws {
+        let (state, _) = aged(["Calculator"], days: 100)
+        state.moveToAttic(state.cleaningTicked)
+        let original = try #require(state.attic)
+        state.apply { $0.ungroup(original.id) }
+        state.moveToAttic(state.cleaningTicked)
+        let replacement = try #require(state.attic)
+        #expect(original.id != replacement.id)
+
+        state.undo()
+        state.undo()
+        #expect(state.attic?.id == original.id)
+        #expect(state.cleaningCandidates.isEmpty)
+
+        state.redo()
+        #expect(state.cleaningTicked == original.itemIDs)
+        state.redo()
+        #expect(state.attic?.id == replacement.id)
+        #expect(state.cleaningCandidates.isEmpty)
+    }
+
     @Test func redoShortcutInSpringCleaningRestoresTheUndonePage() {
         let state = makeState(["A"])
         state.newPage()
