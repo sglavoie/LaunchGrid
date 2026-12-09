@@ -423,77 +423,18 @@ final class AppState {
         self.prefs = prefs
         self.store = store
         everInstalled = Set(prefs.scannedPaths)
-        var loaded: Grid?
-        var skipped = 0
-        if store.exists {
-            do {
-                (loaded, skipped) = try store.loadCountingSkipped()
-            } catch {
-                // Keep the file for inspection (or for the newer version) and start fresh.
-                let newer = if case GridFileError.unsupportedVersion = error { true } else { false }
-                // The file a symlink points at, set aside beside its backup: moving the link
-                // would lose both, and the next save would write a file over the link.
-                let file = store.fileURL
-                let backup = Self.recoveryFileURL(for: file, kind: newer ? "newer" : "corrupt")
-                do {
-                    try FileManager.default.moveItem(at: file, to: backup)
-                    NSLog("LaunchGrid: could not load grid (\(error)); moved to \(backup.path)")
-                    if !newer, let previous = try? store.loadBackup() {
-                        // An earlier save: at most about `backupInterval` behind.
-                        NSLog("LaunchGrid: restored the previous save from \(store.backupURL.path)")
-                        loaded = previous
-                        recoveryNotice = (
-                            String(localized: "Your layout was restored from the previous save"),
-                            String(localized: "Your saved layout could not be read, so LaunchGrid restored an earlier save. Changes from the last few minutes may be missing; the unreadable file was kept as \(backup.lastPathComponent)."),
-                            backup)
-                    } else {
-                        // The next saves replace the backup with the new layout: set the one that
-                        // couldn't be read fully aside too, under a name rotation leaves alone.
-                        var keptBackup: URL?
-                        if !newer && FileManager.default.fileExists(atPath: store.backupURL.path) {
-                            let aside = Self.recoveryFileURL(for: file, kind: "partial-backup")
-                            do {
-                                try FileManager.default.moveItem(at: store.backupURL, to: aside)
-                                keptBackup = aside
-                            } catch {
-                                NSLog("LaunchGrid: could not set the unreadable backup aside (\(error))")
-                            }
-                        }
-                        let message = newer
-                            ? String(localized: "Your saved layout was made by a newer version of LaunchGrid. It was kept as \(backup.lastPathComponent).")
-                            : keptBackup.map { String(localized: "Your saved layout could not be read and was kept as \(backup.lastPathComponent). Its previous-save backup also could not be read completely and was kept as \($0.lastPathComponent).") }
-                                ?? String(localized: "Your saved layout could not be read, so it was set aside as \(backup.lastPathComponent).")
-                        loadProblem = (message, backup)
-                    }
-                } catch let moveError {
-                    // It stays where it is, the only copy: don't save over it until it's gone.
-                    NSLog("LaunchGrid: could not load grid (\(error)) nor move it aside (\(moveError)); not saving over it")
-                    savesBlocked = true
-                    let name = store.url.lastPathComponent
-                    let message = newer
-                        ? String(localized: "Your saved layout was made by a newer version of LaunchGrid and couldn't be set aside, so LaunchGrid won't save over it. Move \(name) elsewhere and your changes will be saved.")
-                        : String(localized: "Your saved layout could not be read and couldn't be set aside, so LaunchGrid won't save over it. Move \(name) elsewhere and your changes will be saved.")
-                    loadProblem = (message, store.url)
-                }
-            }
-        }
-        // Older files have no setup marker. Apps or restoration records still identify
-        // their existing layout, and the next edit saves the marker even if it empties it.
-        // Actions alone don't: they came after the marker, so a file holding them without it
-        // was saved before the first layout (New Action… from the welcome window's menu bar).
-        let hasLayout = loaded.map { $0.hasCreatedLayout || !$0.allApps.isEmpty || !$0.recentlyPruned.isEmpty } ?? false
+        let saved = Self.loadSavedLayout(from: store)
+        recoveryNotice = saved.recoveryNotice
+        loadProblem = saved.loadProblem
+        savesBlocked = saved.savesBlocked
+        let (layout, hasLayout) = Self.markingLayout(saved.grid)
         hasGridFile = hasLayout
-        if hasLayout { loaded?.hasCreatedLayout = true }
-        grid = loaded ?? Grid()
+        grid = layout ?? Grid()
         if let legacy = prefs.legacyAtticID(for: grid) {
             grid.atticFolderID = legacy
             savedGeneration = gridGeneration &- 1
         }
-        if hasLayout && !prefs.firstsSeen.contains(Self.firstsChecked) { noteFirstsAlreadyHad() }
-        if skipped > 0 { keepPartlyReadFile(skipped: skipped) }
-        // The unreadable file is gone: write the restored layout back before anything else
-        // can go wrong, or the next launch would find no layout at all.
-        if recoveryNotice != nil && !savesBlocked { scheduleSave() }
+        finishLoading(hasLayout: hasLayout, skipped: saved.skipped)
         trackLastUse()
     }
 
