@@ -6,11 +6,31 @@ import LaunchGridCore
 extension AppState {
     // MARK: Actions
 
-    func launch(_ app: AppRef) {
+    @discardableResult
+    func launch(_ app: AppRef) -> Task<Void, Never>? {
+        launch([app], from: app.id)
+    }
+
+    /// Opens every app in the folder `id`, on all its pages, in its order; its actions are
+    /// left alone. Nil when it holds no app.
+    @discardableResult
+    func launchAllApps(inFolder id: UUID) -> Task<Void, Never>? {
+        grid.folder(id).flatMap { launch($0.apps, from: id) }
+    }
+
+    /// Opens `apps` as one gesture from the tile `tileID` (the app's own, or a folder's): the
+    /// grid zooms, hides or pulses once, and only the first app comes forward. The task ends
+    /// once every app has opened or failed; nil when none of them is on the grid.
+    @discardableResult
+    func launch(_ apps: [AppRef], from tileID: UUID) -> Task<Void, Never>? {
         // A SwiftUI tile or an open menu can still hold a ref from before a scan moved it.
-        guard let app = grid.item(app.id)?.app else { return }
-        recordUse(.app(app))
-        if isNew(app) { prefs.newAppPaths.remove(app.path) }
+        var seen = Set<String>()
+        let apps = apps.compactMap { grid.item($0.id)?.app }.filter { seen.insert($0.path).inserted }
+        guard let first = apps.first else { return nil }
+        for app in apps {
+            recordUse(.app(app))
+            if isNew(app) { prefs.newAppPaths.remove(app.path) }
+        }
         // Get out of the way at once, as Launchpad does; a slow app can take seconds. Staying
         // up, the grid opens it behind itself and keeps the keyboard, to open more.
         let hides = prefs.hideAfterLaunch
@@ -18,38 +38,62 @@ extension AppState {
         // to the layout. An unknown copy may be on a mounted installer disk image.
         let knownPaths = Set(installed.map(\.path) + grid.allApps.map(\.path))
         let excludedPaths = Set(grid.removedBundleIDs.filter { $0.hasPrefix("/") })
-        let otherTilePaths = Set(grid.allApps.filter { $0.id != app.id && $0.bundleID == app.bundleID }.map(\.path))
-        if hides { prepareFlight(for: app) }
-        showOpening(app.id, hides: hides)
-        if hides { onHideForLaunch() } else { showLaunching(app.id) }
-        Task {
-            do {
-                let (path, running) = try await Launcher.launch(app, activates: hides,
-                                                                 knownPaths: knownPaths, excludedPaths: excludedPaths,
-                                                                 otherTilePaths: otherTilePaths)
-                if !hides {
-                    onLaunchedBehind(running)
-                    Task { await self.waitForLaunch(of: app.id, running) }
-                }
-                // Off the main thread: a stalled volume mustn't hang the app.
-                let gone = path == app.path ? false
-                    : await Disk.run { !FileManager.default.fileExists(atPath: app.path) }
-                if Self.followsLaunch(to: path, of: app, in: grid, isReachable: isReachable, pathExists: { _ in !gone }) {
-                    rememberPath(path, of: app.id)
-                }
-            } catch {
-                endLaunching(app.id)
-                // Cancelled by the person, e.g. at Gatekeeper's prompt: they know.
-                if Launcher.isUserCancel(error) { return }
-                // Gone: one outside the scan folders (added with Browse) has no watcher to tell,
-                // and would stay until the next periodic scan. Look again now.
-                if error is Launcher.NotFound { rescan() }
-                if isShown {
-                    showToast(String(localized: "Could not open \(app.title): \(error.localizedDescription)"))
-                } else {
-                    onError(String(localized: "Could not open \(app.title)"), error.localizedDescription)
+        if hides && apps.count == 1 { prepareFlight(for: first) }
+        showOpening(tileID, hides: hides)
+        if hides { onHideForLaunch() } else { apps.forEach { showLaunching($0.id) } }
+        // All at once; only the first activates, so the focus doesn't pass from app to app.
+        let opens = apps.map { app in
+            let otherTilePaths = Set(grid.allApps.filter { $0.id != app.id && $0.bundleID == app.bundleID }.map(\.path))
+            return Task { try await openApp(app, hides && app.id == first.id, knownPaths, excludedPaths, otherTilePaths) }
+        }
+        return Task {
+            var failures: [(app: AppRef, error: Error)] = []
+            var behind: NSRunningApplication?
+            for (app, open) in zip(apps, opens) {
+                do {
+                    let (path, running) = try await open.value
+                    if !hides {
+                        // The first opened comes forward when the grid hides.
+                        if behind == nil { behind = running; onLaunchedBehind(running) }
+                        Task { await self.waitForLaunch(of: app.id, running) }
+                    }
+                    // Off the main thread: a stalled volume mustn't hang the app.
+                    let gone = path == app.path ? false
+                        : await Disk.run { !FileManager.default.fileExists(atPath: app.path) }
+                    if Self.followsLaunch(to: path, of: app, in: grid, isReachable: isReachable, pathExists: { _ in !gone }) {
+                        rememberPath(path, of: app.id)
+                    }
+                } catch {
+                    endLaunching(app.id)
+                    // Cancelled by the person, e.g. at Gatekeeper's prompt: they know.
+                    if !Launcher.isUserCancel(error) { failures.append((app, error)) }
                 }
             }
+            reportLaunchFailures(failures)
+        }
+    }
+
+    /// One message for the apps of a launch that didn't open; the others opened regardless.
+    func reportLaunchFailures(_ failures: [(app: AppRef, error: Error)]) {
+        guard let failure = failures.first else { return }
+        // Gone: one outside the scan folders (added with Browse) has no watcher to tell,
+        // and would stay until the next periodic scan. Look again now.
+        if failures.contains(where: { $0.error is Launcher.NotFound }) { rescan() }
+        if failures.count == 1 {
+            let (app, error) = failure
+            if isShown {
+                showToast(String(localized: "Could not open \(app.title): \(error.localizedDescription)"))
+            } else {
+                onError(String(localized: "Could not open \(app.title)"), error.localizedDescription)
+            }
+            return
+        }
+        let names = ListFormatter.localizedString(byJoining: failures.map(\.app.title))
+        if isShown {
+            showToast(String(localized: "Could not open \(names)"))
+        } else {
+            onError(String(localized: "Could not open \(names)"),
+                    failures.map { String(localized: "\($0.app.title): \($0.error.localizedDescription)") }.joined(separator: "\n"))
         }
     }
 

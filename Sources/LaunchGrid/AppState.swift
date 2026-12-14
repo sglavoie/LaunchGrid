@@ -366,6 +366,13 @@ final class AppState {
     /// Opens what actions name. Tests swap in one that records instead.
     @ObservationIgnored var actionRunner = ActionRunner()
 
+    /// Opens an app (`Launcher.launch`): the app, whether it activates, and the known,
+    /// excluded and other tiles' paths. Tests swap in one that records instead.
+    @ObservationIgnored var openApp: @MainActor (AppRef, Bool, Set<String>, Set<String>, Set<String>) async throws
+        -> (path: String, running: NSRunningApplication) = {
+            try await Launcher.launch($0, activates: $1, knownPaths: $2, excludedPaths: $3, otherTilePaths: $4)
+        }
+
     /// Commands and scripts running in the background, by action. Not saved in the layout.
     var runningActions: [UUID: RunHandle] = [:]
 

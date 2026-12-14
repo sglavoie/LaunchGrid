@@ -284,7 +284,7 @@ struct ItemCell: View {
             let selectionShown = state.selection.count > state.selectionOutOfView
             if item.folder != nil && !selectionShown { state.activate(item) } else { state.toggleSelection(item.id) }
         } else {
-            state.activate(item)
+            state.activate(item, allApps: mods.contains(.option))
         }
     }
 }

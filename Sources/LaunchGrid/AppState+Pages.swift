@@ -5,7 +5,9 @@ import LaunchGridCore
 
 extension AppState {
     /// Click / Return on an item.
-    func activate(_ item: GridItem) {
+    /// - Parameter allApps: ⌥-click: a folder opens its apps instead, if it holds any.
+    func activate(_ item: GridItem, allApps: Bool = false) {
+        if allApps, case .folder(let f) = item, launchAllApps(inFolder: f.id) != nil { return }
         switch item {
         case .app(let a): launch(a)
         case .folder(let f): openFolder(f.id)

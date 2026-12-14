@@ -115,6 +115,9 @@ struct MenuEntry {
             }
         } else if case .folder(let f) = item {
             entries.append(.button(String(localized: "Open Folder")) { state.openFolder(f.id) })
+            entries.append(.button(String(localized: "Launch All Apps"), enabled: !f.apps.isEmpty) {
+                state.launchAllApps(inFolder: f.id)
+            })
             entries.append(.button(String(localized: "Ungroup")) { state.apply { $0.ungroup(f.id) } })
         }
         if !multi {
